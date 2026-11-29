@@ -1,6 +1,6 @@
 # Rat — Current handoff
 
-Updated November 28, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
+Updated November 29, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
 single ordered backlog.
 
 ## Current checkpoint

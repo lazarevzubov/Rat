@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated November 28, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated November 29, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -28,13 +28,13 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 
 ## PR unit-test checks
 
-The `.github/workflows/unit-tests.yml` on `main` defines a `Unit tests` check for new, updated, reopened, retargeted,
-and ready-for-review PRs, with a manual trigger as well. It runs the `RatTests` target on a dedicated iOS simulator
-using GitHub's `macos-26` runner, Xcode 26.6, and iOS 26.5. Test results and the build log are retained for 14 days.
-Pin changes need the runner's installed-tool inventory checked again. The workflow makes no app, accessibility,
-localization, telemetry, or schema changes. The active `Require unit tests` branch ruleset targets `main`, requires
-pull requests and the up-to-date `Unit tests` check from GitHub Actions, and has no bypass actors or review approval
-requirement.
+The `.github/workflows/unit-tests.yml` on `main` runs the `Unit tests` check when a PR is opened and whenever its
+commits change (`opened` and `synchronize` events). Title/description edits and status changes do not trigger a run.
+It can also be started manually. The job runs the `RatTests` target on a dedicated iOS simulator using GitHub's
+`macos-26` runner, Xcode 26.6, and iOS 26.5. Test results and the build log are retained for 14 days. Pin changes need
+the runner's installed-tool inventory checked again. The workflow makes no app, accessibility, localization, telemetry,
+or schema changes. The active `Require unit tests` branch ruleset targets `main`, requires pull requests and the
+up-to-date `Unit tests` check from GitHub Actions, and has no bypass actors or review approval requirement.
 
 ## Proposed implementation queue
 

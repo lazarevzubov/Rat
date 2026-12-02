@@ -11,18 +11,31 @@ struct RatApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(viewModel: viewModel)
+            if let programListViewModel = startupViewModel.programListViewModel {
+                ContentView(viewModel: programListViewModel)
+            } else {
+                StartupFailureView(errorMessage: startupViewModel.startupErrorMessage ?? "Unknown startup error.") {
+                    startupViewModel.handleRetryButtonTap()
+                }
+            }
         }
     }
 
     // MARK: Private properties
 
     @State
-    private var viewModel: ProgramListViewModel
+    private var startupViewModel: AppStartupViewModel
 
     // MARK: - Initialization
 
+    /// Creates the app and attempts to open its saved data.
     init() {
+        _startupViewModel = State(initialValue: AppStartupViewModel { try Self.makeProgramListViewModel() })
+    }
+
+    // MARK: Private methods
+
+    private static func makeProgramListViewModel() throws -> ProgramListViewModel {
 #if DEBUG
         let storedInMemory = ProcessInfo.processInfo.environment["TEST"] != nil
 #else
@@ -41,19 +54,13 @@ struct RatApp: App {
         )
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: storedInMemory)
 
-        let modelContainer: ModelContainer
-        do {
-            modelContainer = try ModelContainerFactory.makeModelContainer(schema: schema, configuration: configuration)
-        } catch {
-            fatalError("Could not create ModelContainer, even after resetting the store: \(error)")
-        }
+        let modelContainer = try ModelContainerFactory.makeModelContainer(schema: schema, configuration: configuration)
 
         let programService = ProgramPersistenceService(modelContainer: modelContainer)
         let workoutSessionService = WorkoutSessionPersistenceService(modelContainer: modelContainer)
-        _viewModel = State(
-            initialValue: ProgramListViewModel(
-                programService: programService, workoutSessionService: workoutSessionService
-            )
+
+        return ProgramListViewModel(
+            programService: programService, workoutSessionService: workoutSessionService
         )
     }
 

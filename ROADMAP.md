@@ -21,6 +21,8 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 - Save accepts one in-flight session snapshot, disables editing, and shows “Saving…”. Repeated saves through the shared
   persistence actor replace the same session ID atomically; failure preserves history and allows retry. Serialization
   relies on that shared actor; there is no database uniqueness constraint across service instances.
+- Container creation failures propagate without deleting store files. Startup shows the error details and a retry
+  action; it does not replace an unreadable store with a new empty one.
 - A seeded workout blocks swipe dismissal. Cancel clears keyboard focus and asks before discarding; keeping the workout
   preserves edits. Saving blocks cancellation, and successful Save or confirmed discard dismisses the sheet.
 - Programs can be created blank and edited with debounced autosave (500 ms). Done dismisses the new-program sheet;
@@ -50,48 +52,47 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q1–Q19 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
-order. K1–K5 identify additional backlog items below. Remaining implementation plans and pending product
+**Q1–Q18 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
+order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
 decisions need approval. Saving only completed sets remains settled.
 
 ### High impact, more complex or dependency-bound work
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q1 | K1 — Preserve unreadable stores and handle startup failure | Medium–large | Protects all programs/history from delete-and-retry recovery. Agree on failure/retry behavior before upcoming schema changes. |
-| Q2 | R2 — Coordinate autosave across editor lifecycle and deletion | Medium–large | Prevents stale writes and lost edits; dismissal, reopening, and deletion must agree. Simple task cancellation is insufficient. |
-| Q3 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Resolve the activation-verification gap while preserving settled keyboard behavior. |
-| Q4 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
-| Q5 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
-| Q6 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
-| Q7 | Product task 3 — Save only completed sets | Medium | Corrects what a saved workout means; completion state, omitted exercises, and reminder rules need a coordinated plan after tasks 1–2. |
-| Q8 | Product task 5 — Workout edits updating program defaults | Large | Requires coordinated program writes plus settled completion/discard behavior and working-max policy. Follow R2 and product tasks 1–3; preserve the current discard behavior. |
+| Q1 | R2 — Coordinate autosave across editor lifecycle and deletion | Medium–large | Prevents stale writes and lost edits; dismissal, reopening, and deletion must agree. Simple task cancellation is insufficient. |
+| Q2 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Resolve the activation-verification gap while preserving settled keyboard behavior. |
+| Q3 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
+| Q4 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
+| Q5 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
+| Q6 | Product task 3 — Save only completed sets | Medium | Corrects what a saved workout means; completion state, omitted exercises, and reminder rules need a coordinated plan after tasks 1–2. |
+| Q7 | Product task 5 — Workout edits updating program defaults | Large | Requires coordinated program writes plus settled completion/discard behavior and working-max policy. Follow R2 and product tasks 1–3; preserve the current discard behavior. |
 
 ### Lower current user impact, easier improvements
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q9 | R10 — Refresh autocomplete within an open editor | Small | Removes repeated typing; manual entry already works. |
-| Q10 | K2 — Correct toolbar labels and empty-program Start Workout | Small | Clearer affordances without changing a core workflow. |
-| Q11 | R7/R8/R12 and K3 — Test reliability and organization | Small tasks | Correct navigation selectors, saved-hierarchy and deletion assertions, and screen-test placement. |
-| Q12 | R11 — Release version metadata and app icon | Small, choices pending | Limited everyday-use benefit, but mandatory before distribution; promote if a release becomes the next milestone. |
-| Q13 | R14 — Share the production schema definition | Small | Reduces maintenance drift; not a functional or migration prerequisite. |
-| Q14 | R13 — Domain ownership and API contracts | Small | Narrow access-control, organization, and documentation cleanup. |
-| Q15 | R16 — Remove redundant guards around previews | Small | Simplifies preview declarations without an intended runtime behavior change. |
-| Q16 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric/focus behavior and avoid reworking R6's field changes. |
+| Q8 | R10 — Refresh autocomplete within an open editor | Small | Removes repeated typing; manual entry already works. |
+| Q9 | K2 — Correct toolbar labels and empty-program Start Workout | Small | Clearer affordances without changing a core workflow. |
+| Q10 | R7/R8/R12 and K3 — Test reliability and organization | Small tasks | Correct navigation selectors, saved-hierarchy and deletion assertions, and screen-test placement. |
+| Q11 | R11 — Release version metadata and app icon | Small, choices pending | Limited everyday-use benefit, but mandatory before distribution; promote if a release becomes the next milestone. |
+| Q12 | R14 — Share the production schema definition | Small | Reduces maintenance drift; not a functional or migration prerequisite. |
+| Q13 | R13 — Domain ownership and API contracts | Small | Narrow access-control, organization, and documentation cleanup. |
+| Q14 | R16 — Remove redundant guards around previews | Small | Simplifies preview declarations without an intended runtime behavior change. |
+| Q15 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric/focus behavior and avoid reworking R6's field changes. |
 
 ### Lower current user impact, more complex work
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q17 | K4 — Program cloning | Medium, scope pending | Convenience feature requiring copy/identity semantics and a new flow; prioritize reliable existing workflows first. |
-| Q18 | K5 — Keyboard dismissal on headers/navigation titles | Medium, uncertain | Remaining convenience gap with known SwiftUI gesture constraints and potentially expensive device verification. |
-| Q19 | Post-v1 statistics, charts, and workout dates/frequency | Large, deferred | Broad optional scope without an approved design; remains deferred until after v1. |
+| Q16 | K4 — Program cloning | Medium, scope pending | Convenience feature requiring copy/identity semantics and a new flow; prioritize reliable existing workflows first. |
+| Q17 | K5 — Keyboard dismissal on headers/navigation titles | Medium, uncertain | Remaining convenience gap with known SwiftUI gesture constraints and potentially expensive device verification. |
+| Q18 | Post-v1 statistics, charts, and workout dates/frequency | Large, deferred | Broad optional scope without an approved design; remains deferred until after v1. |
 
 ### Verification preparation and dependencies
 
 - Keep explicit on-disk persistence and migration harnesses on disk.
-- Repair R7's navigation queries before relying on affected UI tests. R7/R8/R12/K3 work stays at Q11.
+- Repair R7's navigation queries before relying on affected UI tests. R7/R8/R12/K3 work stays at Q10.
 - R14 may be a small preparation task if a schema-owning change actually needs it, but it must not block unrelated
   data-safety fixes or substitute for migration proof. Preserve separate proposed branches for product tasks
   1 and 2; confirmation of that split and the existing product decisions remain pending.
@@ -105,7 +106,7 @@ decisions need approval. Saving only completed sets remains settled.
 ## Product task details (stable IDs)
 
 The IDs below are retained so existing migration references and approved choices remain valid. Execution order comes
-from Q1–Q19 above. Resolve each plan's outstanding decisions before implementation.
+from Q1–Q18 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 1. Exercise-level Increase Next Time
 
@@ -129,7 +130,7 @@ preserves them and adds migration machinery. Also confirm the proposed split of 
 - Assert that the program and workout history survive, as well as the chosen reminder-migration behavior. Ordinary
   UI tests use `TEST` and an in-memory store, so they cannot establish migration safety.
 - Run the scoped tests and Release device build. If migration fails, revise the strategy before proceeding;
-  `ModelContainerFactory`'s delete-and-retry fallback must not turn failure into an accepted empty store.
+  startup must remain on the failure screen with the existing store preserved.
 
 ### 2. Reliable, visible reminders
 
@@ -161,7 +162,7 @@ omitted exercises, and interaction with exercise-level reminders using the affec
 ### 5. Workout edits updating program defaults
 
 Requested behavior: editing workout weights/reps should update the program so the next workout reflects those edits. Its
-proposed position is Q8; confirm the detailed behavior before implementation.
+proposed position is Q7; confirm the detailed behavior before implementation.
 
 The proposed approach maps session sets back to templates in memory, preserving the separation of stored history
 from templates, and reuses debounced program saving. Reps and warm-up weight can update their template values;
@@ -336,12 +337,8 @@ establish on-device behavior or migration safety; schema changes require on-disk
 
 ## Other backlog details and known limits
 
-K1–K5 identify the additional proposals in the queue. Their implementation plans remain unapproved.
+K2–K5 identify the additional proposals in the queue. Their implementation plans remain unapproved.
 
-- **K1 — Store preservation/recovery:** preserve unreadable stores instead of deleting them after container-creation
-  failure, and agree on a usable startup failure/retry path. This protects existing data before schema changes;
-  product task 1's migration proof is required regardless of the chosen recovery design. Do not hide a failed
-  migration behind a successful launch with an empty replacement store.
 - **K2 — Toolbar affordances:** remove misleading Edit-button accessibility labels and hide Start Workout for a
   program with no days. Verify the changed labels and empty/nonempty states in affected UI tests.
 - **K3 — UI test organization:** move the autocomplete and working-max UI tests from `ProgramEditorUITests` to
@@ -354,4 +351,4 @@ K1–K5 identify the additional proposals in the queue. Their implementation pla
 
 ## Post-v1
 
-Statistics, progression charts, and workout dates/frequency remain deferred at Q19. No implementation plan is approved.
+Statistics, progression charts, and workout dates/frequency remain deferred at Q18. No implementation plan is approved.

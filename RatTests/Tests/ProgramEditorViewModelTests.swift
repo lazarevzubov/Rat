@@ -95,7 +95,7 @@ struct ProgramEditorViewModelTests {
     }
 
     @Test
-    func handleProgramChanged_succeeds_persistsProgram() async {
+    func editingProgram_succeeds_persistsProgram() async {
         let service = ProgramStubService()
         let program = Program(name: "Push Pull Legs")
         let viewModel = ProgramEditorViewModel(
@@ -108,14 +108,19 @@ struct ProgramEditorViewModelTests {
             // onSave isn't exercised by this test.
         }
 
-        viewModel.handleProgramChanged()
-        await waitFor { await !service.programs.isEmpty }
+        viewModel.program.name = "Updated Program"
+        await waitFor {
+            await service.programs.contains { $0.id == program.id }
+        }
 
-        #expect(await service.programs.map(\.id) == [program.id], "The program is persisted.")
+        #expect(
+            await service.programs.first?.name == "Updated Program",
+            "Editing the program persists the changed value."
+        )
     }
 
     @Test
-    func handleProgramChanged_succeeds_awaitsOnSave() async {
+    func editingProgram_succeeds_awaitsOnSave() async {
         let service = ProgramStubService()
 
         var onSaveCallCount = 0
@@ -129,14 +134,14 @@ struct ProgramEditorViewModelTests {
             onSaveCallCount += 1
         }
 
-        viewModel.handleProgramChanged()
+        viewModel.program.name = "Updated Program"
         await waitFor { onSaveCallCount > 0 }
 
         #expect(onSaveCallCount == 1, "onSave is awaited exactly once.")
     }
 
     @Test
-    func handleProgramChanged_fails_setsSaveError() async {
+    func editingProgram_fails_setsSaveError() async {
         let service = ProgramStubService()
         await service.setSaveError(TestError())
 
@@ -149,14 +154,14 @@ struct ProgramEditorViewModelTests {
         ) {
             // onSave isn't exercised by this test.
         }
-        viewModel.handleProgramChanged()
+        viewModel.program.name = "Updated Program"
 
         await waitFor { viewModel.saveError != nil }
         #expect(viewModel.saveError is TestError, "A failed save records the error for the view to present.")
     }
 
     @Test
-    func handleProgramChanged_fails_doesNotAwaitOnSave() async {
+    func editingProgram_fails_doesNotAwaitOnSave() async {
         let service = ProgramStubService()
         await service.setSaveError(TestError())
 
@@ -167,11 +172,9 @@ struct ProgramEditorViewModelTests {
             exerciseNameSuggestions: [],
             autosaveDelay: .zero,
             workoutSessionService: WorkoutSessionStubService()
-        ) {
-            onSaveCallCount += 1
-        }
+        ) { onSaveCallCount += 1 }
 
-        viewModel.handleProgramChanged()
+        viewModel.program.name = "Updated Program"
         await waitFor { viewModel.saveError != nil }
 
         #expect(onSaveCallCount == 0, "A failed save doesn't reload the caller.")
@@ -192,11 +195,33 @@ struct ProgramEditorViewModelTests {
             // onSave isn't exercised by this test.
         }
 
-        viewModel.handleProgramChanged()
+        viewModel.program.name = "Updated Program"
         await waitFor { viewModel.saveError != nil }
 
         viewModel.dismissSaveError()
         #expect(viewModel.saveError == nil, "The alert can be dismissed.")
+    }
+
+    @Test
+    func handleDisappearance_flushesPendingProgramChange() async {
+        let service = ProgramStubService()
+        let viewModel = ProgramEditorViewModel(
+            program: Program(name: "Original Program"),
+            programService: service,
+            exerciseNameSuggestions: [],
+            autosaveDelay: .seconds(10),
+            workoutSessionService: WorkoutSessionStubService()
+        ) {
+            // onSave isn't exercised by this test.
+        }
+
+        viewModel.program.name = "Updated Program"
+        await viewModel.handleDisappearance()
+
+        #expect(
+            await service.programs.first?.name == "Updated Program",
+            "Leaving the editor saves a pending named program immediately."
+        )
     }
 
     @Test

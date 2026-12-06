@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated November 29, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 4, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -25,8 +25,10 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
   action; it does not replace an unreadable store with a new empty one.
 - A seeded workout blocks swipe dismissal. Cancel clears keyboard focus and asks before discarding; keeping the workout
   preserves edits. Saving blocks cancellation, and successful Save or confirmed discard dismisses the sheet.
-- Programs can be created blank and edited with debounced autosave (500 ms). Done dismisses the new-program sheet;
-  Start Workout is in the program editor toolbar. Program cloning is not implemented.
+- Programs can be created blank and edited with debounced autosave (500 ms). Editors created by the same program list
+  share the latest in-memory snapshot; leaving an editor flushes pending edits, and deletion waits for in-flight saves
+  and fences later saves for that program ID. An exit-time save failure appears in the program list. Done dismisses the
+  new-program sheet; Start Workout is in the program editor toolbar. Program cloning is not implemented.
 
 ## PR unit-test checks
 
@@ -52,7 +54,7 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q1–Q18 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
+**Q1–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
 order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
 decisions need approval. Saving only completed sets remains settled.
 
@@ -60,39 +62,38 @@ decisions need approval. Saving only completed sets remains settled.
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q1 | R2 — Coordinate autosave across editor lifecycle and deletion | Medium–large | Prevents stale writes and lost edits; dismissal, reopening, and deletion must agree. Simple task cancellation is insufficient. |
-| Q2 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Resolve the activation-verification gap while preserving settled keyboard behavior. |
-| Q3 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
-| Q4 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
-| Q5 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
-| Q6 | Product task 3 — Save only completed sets | Medium | Corrects what a saved workout means; completion state, omitted exercises, and reminder rules need a coordinated plan after tasks 1–2. |
-| Q7 | Product task 5 — Workout edits updating program defaults | Large | Requires coordinated program writes plus settled completion/discard behavior and working-max policy. Follow R2 and product tasks 1–3; preserve the current discard behavior. |
+| Q1 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Resolve the activation-verification gap while preserving settled keyboard behavior. |
+| Q2 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
+| Q3 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
+| Q4 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
+| Q5 | Product task 3 — Save only completed sets | Medium | Corrects what a saved workout means; completion state, omitted exercises, and reminder rules need a coordinated plan after tasks 1–2. |
+| Q6 | Product task 5 — Workout edits updating program defaults | Large | Requires coordinated program writes plus settled completion/discard behavior and working-max policy. Preserve the current autosave and discard behavior while following product tasks 1–3. |
 
 ### Lower current user impact, easier improvements
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q8 | R10 — Refresh autocomplete within an open editor | Small | Removes repeated typing; manual entry already works. |
-| Q9 | K2 — Correct toolbar labels and empty-program Start Workout | Small | Clearer affordances without changing a core workflow. |
-| Q10 | R7/R8/R12 and K3 — Test reliability and organization | Small tasks | Correct navigation selectors, saved-hierarchy and deletion assertions, and screen-test placement. |
-| Q11 | R11 — Release version metadata and app icon | Small, choices pending | Limited everyday-use benefit, but mandatory before distribution; promote if a release becomes the next milestone. |
-| Q12 | R14 — Share the production schema definition | Small | Reduces maintenance drift; not a functional or migration prerequisite. |
-| Q13 | R13 — Domain ownership and API contracts | Small | Narrow access-control, organization, and documentation cleanup. |
-| Q14 | R16 — Remove redundant guards around previews | Small | Simplifies preview declarations without an intended runtime behavior change. |
-| Q15 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric/focus behavior and avoid reworking R6's field changes. |
+| Q7 | R10 — Refresh autocomplete within an open editor | Small | Removes repeated typing; manual entry already works. |
+| Q8 | K2 — Correct toolbar labels and empty-program Start Workout | Small | Clearer affordances without changing a core workflow. |
+| Q9 | R7/R8/R12 and K3 — Test reliability and organization | Small tasks | Correct navigation selectors, saved-hierarchy and deletion assertions, and screen-test placement. |
+| Q10 | R11 — Release version metadata and app icon | Small, choices pending | Limited everyday-use benefit, but mandatory before distribution; promote if a release becomes the next milestone. |
+| Q11 | R14 — Share the production schema definition | Small | Reduces maintenance drift; not a functional or migration prerequisite. |
+| Q12 | R13 — Domain ownership and API contracts | Small | Narrow access-control, organization, and documentation cleanup. |
+| Q13 | R16 — Remove redundant guards around previews | Small | Simplifies preview declarations without an intended runtime behavior change. |
+| Q14 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric/focus behavior and avoid reworking R6's field changes. |
 
 ### Lower current user impact, more complex work
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q16 | K4 — Program cloning | Medium, scope pending | Convenience feature requiring copy/identity semantics and a new flow; prioritize reliable existing workflows first. |
-| Q17 | K5 — Keyboard dismissal on headers/navigation titles | Medium, uncertain | Remaining convenience gap with known SwiftUI gesture constraints and potentially expensive device verification. |
-| Q18 | Post-v1 statistics, charts, and workout dates/frequency | Large, deferred | Broad optional scope without an approved design; remains deferred until after v1. |
+| Q15 | K4 — Program cloning | Medium, scope pending | Convenience feature requiring copy/identity semantics and a new flow; prioritize reliable existing workflows first. |
+| Q16 | K5 — Keyboard dismissal on headers/navigation titles | Medium, uncertain | Remaining convenience gap with known SwiftUI gesture constraints and potentially expensive device verification. |
+| Q17 | Post-v1 statistics, charts, and workout dates/frequency | Large, deferred | Broad optional scope without an approved design; remains deferred until after v1. |
 
 ### Verification preparation and dependencies
 
 - Keep explicit on-disk persistence and migration harnesses on disk.
-- Repair R7's navigation queries before relying on affected UI tests. R7/R8/R12/K3 work stays at Q10.
+- Repair R7's navigation queries before relying on affected UI tests. R7/R8/R12/K3 work stays at Q9.
 - R14 may be a small preparation task if a schema-owning change actually needs it, but it must not block unrelated
   data-safety fixes or substitute for migration proof. Preserve separate proposed branches for product tasks
   1 and 2; confirmation of that split and the existing product decisions remain pending.
@@ -106,7 +107,7 @@ decisions need approval. Saving only completed sets remains settled.
 ## Product task details (stable IDs)
 
 The IDs below are retained so existing migration references and approved choices remain valid. Execution order comes
-from Q1–Q18 above. Resolve each plan's outstanding decisions before implementation.
+from Q1–Q17 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 1. Exercise-level Increase Next Time
 
@@ -162,7 +163,7 @@ omitted exercises, and interaction with exercise-level reminders using the affec
 ### 5. Workout edits updating program defaults
 
 Requested behavior: editing workout weights/reps should update the program so the next workout reflects those edits. Its
-proposed position is Q7; confirm the detailed behavior before implementation.
+proposed position is Q6; confirm the detailed behavior before implementation.
 
 The proposed approach maps session sets back to templates in memory, preserving the separation of stored history
 from templates, and reuses debounced program saving. Reps and warm-up weight can update their template values;
@@ -184,22 +185,6 @@ product decisions need approval. Priority labels record severity; they are disti
 Each follow-up needs its own scoped plan, branch, regression coverage, and verification under `AGENTS.md`.
 Schema changes also require the on-disk migration proof described in task 1. Suggested remedies below are options
 for those plans, not settled implementation decisions.
-
-### R2. [P2] Coordinate autosaves with dismissal, reopening, and deletion
-
-[ProgramEditorViewModel.swift](Rat/UI/ProgramEditor/ProgramEditorViewModel.swift) retains a whole-program snapshot
-in a delayed save task after the editor is dismissed. A pending autosave can recreate a deleted program. Reopening from
-a stale list before the first save completes can also let the second editor overwrite a recent rename.
-
-Plan how to finish or coordinate pending writes when leaving an editor, and how to prevent stale snapshots from
-overwriting newer data or recreating deleted programs. Cover both reproduced sequences with deterministic VM
-regressions and the affected dismissal/navigation flow. Preserve debounced saving during ordinary editing.
-
-**Related code-quality cleanup:** production calls `handleProgramChanged()` only from
-`program.didSet`, but the method is externally callable and several VM tests invoke it directly. Make autosave
-scheduling a private implementation detail with a name such as `scheduleAutosave()`. Tests should edit program
-names or nested values, then observe persistence, errors, and callbacks through the actual mutation path.
-Keep lifecycle correctness coverage above distinct from merely testing that the scheduling helper was called.
 
 ### R4. [P2] Preserve workout cycling when days are reordered or deleted
 
@@ -233,8 +218,7 @@ prevent the test from reaching the behavior it intends to verify.
 
 The hierarchy-saving UI test in [ProgramEditorUITests.swift](RatUITests/Tests/ProgramEditorUITests.swift) should inspect
 the saved hierarchy after reopening it, rather than checking only the program's list label. Repair its positional
-navigation queries as tracked in R7. Coordinate mutation-based autosave tests with R2; R12 covers the separate
-deletion-disappearance expectation.
+navigation queries as tracked in R7. R12 covers the separate deletion-disappearance expectation.
 
 ### R10. Refresh autocomplete within an open program editor
 
@@ -351,4 +335,4 @@ K2–K5 identify the additional proposals in the queue. Their implementation pla
 
 ## Post-v1
 
-Statistics, progression charts, and workout dates/frequency remain deferred at Q18. No implementation plan is approved.
+Statistics, progression charts, and workout dates/frequency remain deferred at Q17. No implementation plan is approved.

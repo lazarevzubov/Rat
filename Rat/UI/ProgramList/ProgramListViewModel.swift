@@ -23,6 +23,14 @@ final class ProgramListViewModel {
 
     private let programService: ProgramService
     private let workoutSessionService: WorkoutSessionService
+    @ObservationIgnored
+    private var deletedProgramIDs = Set<UUID>()
+    @ObservationIgnored
+    private var latestProgramSnapshots = [UUID: Program]()
+    @ObservationIgnored
+    private var programSaveTasks = [UUID: Task<Void, Error>]()
+    @ObservationIgnored
+    private var programsBeingDeleted = Set<UUID>()
 
     // MARK: - Initialization
 
@@ -48,17 +56,37 @@ final class ProgramListViewModel {
         let programsToDelete = offsets.map { programs[$0] }
         programs.remove(atOffsets: offsets)
 
-        let programService = programService
+        programsBeingDeleted.formUnion(programsToDelete.map(\.id))
+
         Task {
             var failedPrograms = [Program]()
             var deletionError: Error?
 
             for program in programsToDelete {
+                if let saveTask = programSaveTasks[program.id] {
+                    _ = try? await saveTask.value
+                }
                 do {
                     try await programService.delete(programWithID: program.id)
+
+                    deletedProgramIDs.insert(program.id)
+                    programsBeingDeleted.remove(program.id)
+                    latestProgramSnapshots.removeValue(forKey: program.id)
+                    programSaveTasks.removeValue(forKey: program.id)
+                    programs.removeAll { $0.id == program.id }
                 } catch {
-                    failedPrograms.append(program)
+                    programsBeingDeleted.remove(program.id)
+
+                    let latestProgram = latestProgramSnapshots[program.id] ?? program
+                    failedPrograms.append(latestProgram)
+
                     deletionError = deletionError ?? error
+
+                    do {
+                        try await persistProgram(latestProgram)
+                    } catch {
+                        deletionError = deletionError ?? error
+                    }
                 }
             }
 
@@ -91,11 +119,21 @@ final class ProgramListViewModel {
     /// Creates a view model for editing the given program.
     /// - Parameter program: The program to edit, or a fresh `Program` to create a new one.
     func makeProgramEditorViewModel(program: Program) -> ProgramEditorViewModel {
-        ProgramEditorViewModel(
-            program: program,
+        let latestProgram = latestProgramSnapshots[program.id] ?? program
+        return ProgramEditorViewModel(
+            program: latestProgram,
             programService: programService,
             exerciseNameSuggestions: exerciseNameSuggestions,
-            workoutSessionService: workoutSessionService
+            workoutSessionService: workoutSessionService,
+            onProgramChanged: { [weak self] in
+                self?.cacheEditedProgram($0)
+            },
+            onPersistProgram: { [weak self] in
+                try await self?.persistProgram($0)
+            },
+            onSaveFailureAfterExit: { [weak self] in
+                self?.presentSaveError($0)
+            }
         ) { [weak self] in
             await self?.reloadProgramsAndExerciseNameSuggestions()
         }
@@ -104,16 +142,69 @@ final class ProgramListViewModel {
     // MARK: Private methods
 
     private func reloadProgramsAndExerciseNameSuggestions() async {
+        let pendingSaveTasks = Array(programSaveTasks.values)
+        for saveTask in pendingSaveTasks {
+            _ = try? await saveTask.value
+        }
+
         async let fetchedPrograms = programService.fetchPrograms()
         async let fetchedExerciseNames = programService.fetchExerciseNames()
 
         do {
-            programs = try await fetchedPrograms
+            let loadedPrograms = try await fetchedPrograms
+            programs = loadedPrograms.filter {
+                !programsBeingDeleted.contains($0.id)
+                    && !deletedProgramIDs.contains($0.id)
+            }
         } catch {
             presentedErrorTitle = "Couldn't load programs"
             presentedError = error
         }
         exerciseNameSuggestions = (try? await fetchedExerciseNames) ?? []
+    }
+
+    private func cacheEditedProgram(_ program: Program) {
+        guard !programsBeingDeleted.contains(program.id),
+              !deletedProgramIDs.contains(program.id) else {
+            return
+        }
+        latestProgramSnapshots[program.id] = program
+    }
+
+    private func persistProgram(_ program: Program) async throws {
+        let programID = program.id
+        guard !programsBeingDeleted.contains(programID),
+              !deletedProgramIDs.contains(programID) else {
+            return
+        }
+
+        let previousSaveTask = programSaveTasks[programID]
+
+        let saveTask = Task { @MainActor in
+            if let previousSaveTask {
+                _ = try? await previousSaveTask.value
+            }
+
+            guard !programsBeingDeleted.contains(programID),
+                  !deletedProgramIDs.contains(programID) else {
+                return
+            }
+
+            let latestProgram = latestProgramSnapshots[programID] ?? program
+            guard !latestProgram.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+                return
+            }
+
+            try await programService.save(latestProgram)
+        }
+        programSaveTasks[programID] = saveTask
+
+        try await saveTask.value
+    }
+
+    private func presentSaveError(_ error: Error) {
+        presentedErrorTitle = "Couldn't save program"
+        presentedError = error
     }
 
 }

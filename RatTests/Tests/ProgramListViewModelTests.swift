@@ -217,7 +217,7 @@ struct ProgramListViewModelTests {
     }
 
     @Test
-    func makeProgramEditorViewModel_onSave_reloadsList() async {
+    func makeProgramEditorViewModel_programChange_reloadsList() async {
         let service = ProgramStubService()
         let viewModel = ProgramListViewModel(
             programService: service, workoutSessionService: WorkoutSessionStubService()
@@ -226,10 +226,88 @@ struct ProgramListViewModelTests {
         let program = Program(name: "Push Pull Legs")
         let editorViewModel = viewModel.makeProgramEditorViewModel(program: program)
 
-        editorViewModel.handleProgramChanged()
-        await waitFor { !viewModel.programs.isEmpty }
+        editorViewModel.program.name = "Updated Program"
+        await waitFor {
+            viewModel.programs.contains { $0.id == program.id }
+        }
 
-        #expect(viewModel.programs.map(\.id) == [program.id], "Autosaving in the editor reloads this list.")
+        #expect(
+            viewModel.programs.first?.name == "Updated Program",
+            "Autosaving an edited program refreshes the list with its latest name."
+        )
+    }
+
+    @Test
+    func makeProgramEditorViewModel_reopenedBeforeSave_usesLatestSnapshot() async {
+        let service = ProgramStubService()
+
+        let program = Program(name: "Push Pull Legs", dayTemplates: [DayTemplate(name: "Push", position: 0)])
+        await service.setPrograms([program])
+
+        let viewModel = ProgramListViewModel(
+            programService: service, workoutSessionService: WorkoutSessionStubService()
+        )
+        await viewModel.handleAppear()
+
+        let firstEditor = viewModel.makeProgramEditorViewModel(program: program)
+        firstEditor.program.dayTemplates[0].name = "Updated Day"
+
+        let reopenedEditor = viewModel.makeProgramEditorViewModel(program: program)
+        reopenedEditor.program.name = "Updated Program"
+
+        await firstEditor.handleDisappearance()
+        await reopenedEditor.handleDisappearance()
+
+        let savedProgram = await service.programs.first { $0.id == program.id }
+        #expect(
+            (savedProgram?.name == "Updated Program")
+                && (savedProgram?.dayTemplates.first?.name == "Updated Day"),
+            "Reopening from an old list row preserves both editors' latest changes."
+        )
+    }
+
+    @Test
+    func handleDelete_afterEditorChange_doesNotRecreateProgram() async {
+        let service = ProgramStubService()
+
+        let program = Program(name: "Push Pull Legs")
+        await service.setPrograms([program])
+
+        let viewModel = ProgramListViewModel(
+            programService: service, workoutSessionService: WorkoutSessionStubService()
+        )
+        await viewModel.handleAppear()
+
+        let editorViewModel = viewModel.makeProgramEditorViewModel(program: program)
+        editorViewModel.program.name = "Updated Program"
+
+        viewModel.handleDelete(at: [0])
+        await waitFor { await service.deletedIDs == [program.id] }
+
+        await editorViewModel.handleDisappearance()
+        #expect(await service.programs.isEmpty, "An editor's delayed save cannot recreate a deleted program.")
+    }
+
+    @Test
+    func editorExitSave_fails_presentsListError() async {
+        let service = ProgramStubService()
+        await service.setSaveError(TestError())
+
+        let viewModel = ProgramListViewModel(
+            programService: service, workoutSessionService: WorkoutSessionStubService()
+        )
+
+        let program = Program(name: "Push Pull Legs")
+        let editorViewModel = viewModel.makeProgramEditorViewModel(program: program)
+
+        editorViewModel.program.name = "Updated Program"
+        await editorViewModel.handleDisappearance()
+
+        #expect(
+            (viewModel.presentedErrorTitle == "Couldn't save program")
+                && (viewModel.presentedError is TestError),
+            "A failed exit-time save remains visible after the editor closes."
+        )
     }
 
     @Test

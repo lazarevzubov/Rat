@@ -12,7 +12,12 @@ final class ProgramEditorViewModel {
     let exerciseNameSuggestions: [String]
     /// The program being edited, or a fresh, unsaved `Program`.
     var program: Program {
-        didSet { handleProgramChanged() }
+        didSet {
+            changeRevision += 1
+
+            onProgramChanged?(program)
+            scheduleAutosave()
+        }
     }
     /// Whether the workout-logging screen should be presented for the program being edited.
     var startingWorkout = false
@@ -22,9 +27,14 @@ final class ProgramEditorViewModel {
     // MARK: Private properties
 
     private let autosaveDelay: Duration
+    private let onPersistProgram: ((Program) async throws -> Void)?
+    private let onProgramChanged: ((Program) -> Void)?
     private let onSave: () async -> Void
+    private let onSaveFailureAfterExit: ((Error) -> Void)?
     private let programService: ProgramService
     private let workoutSessionService: WorkoutSessionService
+    private var changeRevision = 0
+    private var savedRevision = 0
     private var saveTask: Task<Void, Never>?
 
     // MARK: - Initialization
@@ -34,9 +44,11 @@ final class ProgramEditorViewModel {
     ///   - program: The program to edit, or a fresh `Program` to create a new one.
     ///   - programService: The service used to persist the program.
     ///   - exerciseNameSuggestions: The distinct exercise names used across all programs, for autocomplete.
-    ///   - autosaveDelay: How long to wait after an edit before persisting (so rapid edits (e.g., typing) don't each trigger their own persistence
-    ///   call.)
+    ///   - autosaveDelay: How long to wait after an edit before persisting, so rapid edits (e.g., typing) share one save.
     ///   - workoutSessionService: The service used to log a workout against the program being edited.
+    ///   - onProgramChanged: Called synchronously when the program changes, before its debounced save.
+    ///   - onPersistProgram: An optional shared persistence callback. Defaults to saving directly through `programService`.
+    ///   - onSaveFailureAfterExit: Called when the final save fails after the editor leaves the screen.
     ///   - onSave: Awaited after the program has been successfully saved.
     init(
         program: Program,
@@ -44,6 +56,9 @@ final class ProgramEditorViewModel {
         exerciseNameSuggestions: [String],
         autosaveDelay: Duration = .milliseconds(500),
         workoutSessionService: WorkoutSessionService,
+        onProgramChanged: ((Program) -> Void)? = nil,
+        onPersistProgram: ((Program) async throws -> Void)? = nil,
+        onSaveFailureAfterExit: ((Error) -> Void)? = nil,
         onSave: @escaping () async -> Void
     ) {
         self.program = program
@@ -51,6 +66,9 @@ final class ProgramEditorViewModel {
         self.exerciseNameSuggestions = exerciseNameSuggestions
         self.autosaveDelay = autosaveDelay
         self.workoutSessionService = workoutSessionService
+        self.onProgramChanged = onProgramChanged
+        self.onPersistProgram = onPersistProgram
+        self.onSaveFailureAfterExit = onSaveFailureAfterExit
         self.onSave = onSave
     }
 
@@ -109,24 +127,62 @@ final class ProgramEditorViewModel {
         )
     }
 
-    /// Handles any edit to `program`, saving it after `autosaveDelay` once edits settle, unless it's still unnamed.
-    func handleProgramChanged() {
+    /// Finishes saving this editor's latest named program before it leaves the screen.
+    func handleDisappearance() async {
+        guard changeRevision > savedRevision else {
+            return
+        }
+
         saveTask?.cancel()
 
-        let program = program
-        saveTask = Task {
-            try? await Task.sleep(for: autosaveDelay)
-            guard !Task.isCancelled,
-                  !program.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+        await saveTask?.value
+        await saveProgramIfNeeded()
+
+        if let saveError {
+            onSaveFailureAfterExit?(saveError)
+        }
+    }
+
+    // MARK: Private methods
+
+    private func scheduleAutosave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            guard let self else {
                 return
             }
 
             do {
-                try await programService.save(program)
-                await onSave()
+                try await Task.sleep(for: autosaveDelay)
             } catch {
-                saveError = error
+                return
             }
+            await saveProgramIfNeeded()
+        }
+    }
+
+    private func saveProgramIfNeeded() async {
+        guard changeRevision > savedRevision,
+              !program.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return
+        }
+
+        let revision = changeRevision
+        let program = program
+
+        do {
+            if let onPersistProgram {
+                try await onPersistProgram(program)
+            } else {
+                try await programService.save(program)
+            }
+
+            savedRevision = max(savedRevision, revision)
+            saveError = nil
+
+            await onSave()
+        } catch {
+            saveError = error
         }
     }
 

@@ -10,7 +10,7 @@ final class ProgramEditorUITests: XCTestCase {
         try super.setUpWithError()
     }
 
-    func testRenameExistingProgram_navigatingBackWithoutTappingAnything_persistsRename() {
+    func testRenameExistingProgram_navigatingBackWithoutTappingAnything_persistsAfterReopen() {
         let app = XCUIApplication.launchedForTesting()
         addProgramWithExercise(in: app, programName: "Push Pull Legs", exerciseName: "Bench Press")
 
@@ -23,9 +23,17 @@ final class ProgramEditorUITests: XCTestCase {
 
         app.navigationBars["Upper Lower"].buttons.element(boundBy: 0).tap()
 
+        let renamedProgram = app.staticTexts["Upper Lower"]
         XCTAssertTrue(
-            app.staticTexts["Upper Lower"].waitForExistence(timeout: 5.0),
+            renamedProgram.waitForExistence(timeout: 5.0),
             "Editing an existing program autosaves the rename without any Save button."
+        )
+
+        renamedProgram.tap()
+        XCTAssertEqual(
+            app.textFields["Program Name"].value as? String,
+            "Upper Lower",
+            "Reopening the program shows its latest autosaved name."
         )
     }
 

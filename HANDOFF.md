@@ -1,14 +1,16 @@
 # Rat — Current handoff
 
-Updated November 29, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
+Updated December 4, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
 single ordered backlog.
 
 ## Current checkpoint
 
 - Local signing settings include `DEVELOPMENT_TEAM = N4WG592BBR` in two app build configurations. Preserve them
   and keep them out of commits. Check `git status` before relying on this snapshot.
-- `ROADMAP.md` describes current behavior and ranks remaining work at Q1–Q18. Implementation plans and outstanding
+- `ROADMAP.md` describes current behavior and ranks remaining work at Q1–Q17. Implementation plans and outstanding
   product decisions need approval.
+- Program edits autosave after 500 ms. Editors created by the same program list share the latest in-memory snapshot;
+  leaving an editor flushes pending edits, and deletion waits for in-flight saves and blocks later saves for that ID.
 - Container creation failures preserve the store and lead to a startup error screen with a retry action. The app does
   not delete or replace unreadable store files.
 
@@ -17,8 +19,8 @@ single ordered backlog.
 The active PR unit-test ruleset on `main` requires pull requests to pass the up-to-date `Unit tests` check from GitHub
 Actions. It has no bypass actors and requires no review approvals.
 
-**Q1 / R2: coordinate autosave across editor lifecycle and deletion** is next. Saving only completed sets remains
-settled for the later completion-tracking task.
+**Q1 / R6: restore and verify numeric VoiceOver semantics** is next. Saving only completed sets remains settled for the
+later completion-tracking task.
 
 D1, the ignored-navigation-tap device retest, can accompany relevant UI verification without blocking unrelated
 work. A confirmed navigation failure needs its own scope and impact/effort assessment.

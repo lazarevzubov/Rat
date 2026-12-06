@@ -43,7 +43,10 @@ struct ProgramEditorView: View {
                     ? "New Program"
                     : viewModel.program.name
             )
-            .onDisappear { focusedField = nil }
+            .onDisappear {
+                focusedField = nil
+                Task { await viewModel.handleDisappearance() }
+            }
             .onChange(of: editMode) { focusedField = nil }
             .onChange(of: viewModel.program.dayTemplates.isEmpty) {
                 if $1 {

@@ -67,7 +67,9 @@ final class ProgramEditorUITests: XCTestCase {
         exerciseNameField.typeText("Bench Press")
 
         app.buttons["Add Set"].tap()
-        XCTAssertTrue(app.textFields["% of Max"].waitForExistence(timeout: 5.0), "A working set is added by default.")
+        XCTAssertTrue(
+            app.textFields["Percent of Max"].waitForExistence(timeout: 5.0), "A working set is added by default."
+        )
 
         app.navigationBars["Bench Press"].buttons.element(boundBy: 0).tap()
         app.navigationBars["Push"].buttons.element(boundBy: 0).tap()
@@ -193,13 +195,13 @@ final class ProgramEditorUITests: XCTestCase {
         app.buttons["Add Exercise"].tap()
         app.buttons["Untitled Exercise"].tap()
 
-        let maxField = app.textFields["Max"]
+        let maxField = app.textFields["Working Max"]
         maxField.tap()
         maxField.typeText("7")
 
         XCTAssertEqual(
             maxField.value as? String,
-            "7",
+            "7 kilograms",
             "Editing the untouched, zero-valued field starts it empty rather than appending after the displayed 0."
         )
     }

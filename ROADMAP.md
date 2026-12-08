@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 4, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 6, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -62,7 +62,7 @@ decisions need approval. Saving only completed sets remains settled.
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q1 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Resolve the activation-verification gap while preserving settled keyboard behavior. |
+| Q1 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Finish real-device spoken-output and activation checks while preserving settled keyboard behavior. |
 | Q2 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
 | Q3 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
 | Q4 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
@@ -199,14 +199,12 @@ the previous day, and wrapping. Any stored identifier change needs migration ver
 
 ### R6. [P2] Preserve numeric fields' VoiceOver editing semantics
 
-Numeric field wrappers in [ExerciseEditorView.swift](Rat/UI/ProgramEditor/ExerciseEditorView.swift),
-[SetRowView.swift](Rat/UI/ProgramEditor/SetRowView.swift), and
-[LoggedSetRowView.swift](Rat/UI/ActiveWorkout/LoggedSetRowView.swift) use `accessibilityElement(children: .ignore)` and
-restore labels and values without the underlying text field's editing semantics. Numeric fields need their editable
-traits and hints preserved; actual VoiceOver activation remains unverified. Plan accessible SwiftUI field
-representations or labels on the actual editable controls. Verify spoken traits and actual editing for max, percentage,
-warm-up weight, and logged weight, while preserving settled keyboard dismissal behavior. Real-device VoiceOver
-interaction remains unverified.
+The max, percentage, warm-up weight, and logged weight controls use native SwiftUI `TextField`s with their accessibility
+labels and values attached to the editable controls. Visual labels and units are hidden from accessibility when their
+information is already in the field value; the percent field value also includes its suggested weight. Values follow the
+field's focused presentation, including an empty value when a zero is cleared for editing. Verify spoken labels,
+editable traits, and actual activation for all four fields with VoiceOver on a device, while preserving settled keyboard
+dismissal behavior. Simulator accessibility trees do not establish on-device VoiceOver interaction.
 
 ### R7. Replace positional Back-button queries in UI tests
 
@@ -297,9 +295,8 @@ Group these small simplifications while preserving current behavior:
 - Correct the properties section heading in
   [View+ScrollsToTarget.swift](Rat/UI/Extensions/View+ScrollsToTarget.swift) during this helper cleanup.
 
-Verify the affected number-field and workout-seeding behavior with scoped tests and a Release build. Preserve
-the settled focus, keyboard-dismissal, and autoscroll behavior, and coordinate numeric accessibility changes
-with R6 rather than treating simplified bindings as proof that accessibility is fixed.
+Verify the affected number-field and workout-seeding behavior with scoped tests and a Release build. Preserve the
+settled focus, keyboard-dismissal, autoscroll, and direct numeric accessibility behavior restored under R6.
 
 ### R16. Remove redundant guards around previews
 
@@ -316,7 +313,7 @@ previews and a Release device build when implementing this cleanup.
 ### Verification limits
 
 Real-device behavior and spoken VoiceOver editing remain unverified. Physical-device checks require usable signing
-profiles for the app and test targets. R6 describes the numeric editing verification gap. Simulator UI checks cannot
+profiles for the app and test targets. R6 records the remaining device VoiceOver checks. Simulator UI checks cannot
 establish on-device behavior or migration safety; schema changes require on-disk upgrade checks.
 
 ## Other backlog details and known limits

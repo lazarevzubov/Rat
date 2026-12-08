@@ -21,29 +21,31 @@ struct SetRowView: View {
             if set.kind == .warmUp {
                 HStack {
                     Text("Weight")
+                        .accessibilityHidden(true)
                     TextField("Weight", value: clearableWarmUpWeightBinding, format: .number)
                         .focused(focusedField, equals: .setWeight(set.id))
                         .keyboardType(.decimalPad)
+                        .accessibilityLabel("Weight")
+                        .accessibilityValue(warmUpWeightAccessibilityValue)
                     Text("kg")
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Weight")
-                    .accessibilityValue("\((set.warmUpWeight ?? 0).formatted()) kilograms")
             } else {
                 HStack {
                     Text("% of Max")
+                        .accessibilityHidden(true)
                     TextField("% of Max", value: clearablePercentOfMaxBinding, format: .number)
                         .focused(focusedField, equals: .setWeight(set.id))
                         .keyboardType(.numberPad)
+                        .accessibilityLabel("Percent of Max")
+                        .accessibilityValue(percentOfMaxAccessibilityValue)
                     if let suggestedWeight = weightSuggestionModel.suggestedWeight(for: set, exerciseMax: exerciseMax) {
                         Text("≈ \(suggestedWeight, format: .number) kg")
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                     }
                 }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Percent of Max")
-                    .accessibilityValue(percentOfMaxAccessibilityValue)
             }
         }
             .contentShape(Rectangle())
@@ -70,8 +72,16 @@ struct SetRowView: View {
         Binding { set.kind } set: { set.setKind(to: $0) }
     }
     private var percentOfMaxAccessibilityValue: String {
-        let percent = set.percentOfMax ?? 0
-        guard let suggestedWeight = weightSuggestionModel.suggestedWeight(for: set, exerciseMax: exerciseMax) else {
+        guard let percent = clearablePercentOfMaxBinding.wrappedValue else {
+            return ""
+        }
+
+        var displayedSet = set
+        displayedSet.percentOfMax = percent
+
+        guard let suggestedWeight = weightSuggestionModel.suggestedWeight(
+            for: displayedSet, exerciseMax: exerciseMax
+        ) else {
             return "\(percent) percent"
         }
 
@@ -82,6 +92,12 @@ struct SetRowView: View {
     }
     @Binding
     private var set: SetTemplate
+    private var warmUpWeightAccessibilityValue: String {
+        guard let displayedValue = clearableWarmUpWeightBinding.wrappedValue else {
+            return ""
+        }
+        return "\(displayedValue.formatted()) kilograms"
+    }
     private var warmUpWeightBinding: Binding<Double> {
         Binding { set.warmUpWeight ?? 0 } set: { set.warmUpWeight = $0 }
     }

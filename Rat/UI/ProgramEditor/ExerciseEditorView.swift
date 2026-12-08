@@ -47,14 +47,14 @@ struct ExerciseEditorView: View {
                     TextField("Max", value: maxBinding, format: .number)
                         .focused($focusedField, equals: .max)
                         .keyboardType(.decimalPad)
+                        .accessibilityLabel("Working Max")
+                        .accessibilityValue(maxAccessibilityValue)
                     Text("kg")
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
                     .contentShape(Rectangle())
                     .onTapGesture { focusedField = nil }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Working Max")
-                    .accessibilityValue("\(exercise.max.formatted()) kilograms")
             }
             Section("Sets") {
                 ForEach($exercise.setTemplates) { $set in
@@ -105,6 +105,12 @@ struct ExerciseEditorView: View {
     private var exercise: ExerciseTemplate
     @FocusState
     private var focusedField: Field?
+    private var maxAccessibilityValue: String {
+        guard let displayedValue = maxBinding.wrappedValue else {
+            return ""
+        }
+        return "\(displayedValue.formatted()) kilograms"
+    }
     private var maxBinding: Binding<Double?> {
         Binding { fieldValueStrategy.displayedValue(for: exercise.max, isFocused: focusedField == .max) } set: {
             exercise.max = $0 ?? 0

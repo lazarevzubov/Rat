@@ -43,7 +43,7 @@ final class ExerciseEditorUITests: XCTestCase {
         app.buttons["Delete"].tap()
 
         app.buttons["Add Set"].tap()
-        _ = app.textFields["% of Max"].waitForExistence(timeout: 5.0)
+        _ = app.textFields["Percent of Max"].waitForExistence(timeout: 5.0)
 
         XCTAssertTrue(
             app.images["minus.circle.fill"].waitForNonExistence(timeout: 2.0),
@@ -73,7 +73,7 @@ final class ExerciseEditorUITests: XCTestCase {
         let app = XCUIApplication.launchedForTesting()
         openNewExerciseEditor(in: app)
 
-        app.textFields["Max"].tap()
+        app.textFields["Working Max"].tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the max field shows the number keyboard.")
@@ -88,12 +88,13 @@ final class ExerciseEditorUITests: XCTestCase {
         let app = XCUIApplication.launchedForTesting()
         openNewExerciseEditor(in: app)
 
-        let maxField = app.textFields["Max"]
+        let maxField = app.textFields["Working Max"]
+        XCTAssertEqual(maxField.elementType, .textField, "The working max keeps its editable text field role.")
         maxField.tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the max field shows the number keyboard.")
-        XCTAssertNotEqual(maxField.value as? String, "0", "A focused, untouched max field is shown empty.")
+        XCTAssertEqual(maxField.value as? String, "", "A focused, untouched max field is shown empty.")
 
         let start = app.staticTexts["Sets"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: .zero, dy: -50.0)))
@@ -102,7 +103,11 @@ final class ExerciseEditorUITests: XCTestCase {
             keyboard.waitForNonExistence(timeout: 5.0),
             "Dragging the content outside the max field dismisses the keyboard."
         )
-        XCTAssertEqual(maxField.value as? String, "0", "The field loses focus, so its untouched value is shown again.")
+        XCTAssertEqual(
+            maxField.value as? String,
+            "0 kilograms",
+            "The field loses focus, so its untouched value is shown again with its unit."
+        )
     }
 
     func testTappingAnotherField_keepsFocusOnIt() {
@@ -113,14 +118,18 @@ final class ExerciseEditorUITests: XCTestCase {
         nameField.tap()
         nameField.typeText("Bench Press")
 
-        let maxField = app.textFields["Max"]
+        let maxField = app.textFields["Working Max"]
         maxField.tap()
+
+        let fieldIsEmpty = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == ''"), object: maxField)
         wait(
-            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != '0'"), object: maxField)],
+            for: [fieldIsEmpty],
             timeout: 5.0
         )
 
-        let focusLost = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: maxField)
+        let focusLost = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == '0 kilograms'"), object: maxField
+        )
         focusLost.isInverted = true
 
         wait(for: [focusLost], timeout: 2.0)
@@ -131,12 +140,25 @@ final class ExerciseEditorUITests: XCTestCase {
         openNewExerciseEditor(in: app)
         addSet(in: app)
 
-        app.textFields["% of Max"].tap()
+        let percentField = app.textFields["Percent of Max"]
+        XCTAssertEqual(percentField.elementType, .textField, "The percent control keeps its editable text field role.")
+        percentField.tap()
 
         let keyboard = app.keyboards.element
 
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the percent field shows the number keyboard.")
         XCTAssertFalse(keyboard.waitForNonExistence(timeout: 2.0), "Tapping the percent field leaves it focused.")
+
+        let originalPercent = percentField.value as? String ?? ""
+        percentField.typeText(
+            String(repeating: XCUIKeyboardKey.delete.rawValue, count: originalPercent.count) + "80"
+        )
+
+        XCTAssertEqual(
+            (percentField.value as? String)?.hasPrefix("80 percent"),
+            true,
+            "The percent field accepts numeric input and exposes its value."
+        )
     }
 
     func testTappingStepper_dismissesNumberKeyboard() {
@@ -144,7 +166,7 @@ final class ExerciseEditorUITests: XCTestCase {
         openNewExerciseEditor(in: app)
         addSet(in: app)
 
-        app.textFields["% of Max"].tap()
+        app.textFields["Percent of Max"].tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the percent field shows the number keyboard.")
@@ -162,7 +184,7 @@ final class ExerciseEditorUITests: XCTestCase {
         openNewExerciseEditor(in: app)
         addSet(in: app)
 
-        app.textFields["% of Max"].tap()
+        app.textFields["Percent of Max"].tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the percent field shows the number keyboard.")
@@ -175,16 +197,42 @@ final class ExerciseEditorUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Weight"].exists, "The picker still switches the kind of the set.")
     }
 
+    func testTappingWarmUpWeightField_keepsKeyboard() {
+        let app = XCUIApplication.launchedForTesting()
+
+        openNewExerciseEditor(in: app)
+        addSet(in: app)
+
+        app.buttons["Warm-up"].tap()
+
+        let weightField = app.textFields["Weight"]
+        XCTAssertTrue(weightField.waitForExistence(timeout: 5.0), "Warm-up weight remains an editable text field.")
+        weightField.tap()
+
+        let keyboard = app.keyboards.element
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping warm-up weight shows the number keyboard.")
+
+        let originalWeight = weightField.value as? String ?? ""
+        weightField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: originalWeight.count) + "20")
+
+        XCTAssertEqual(
+            weightField.value as? String,
+            "20 kilograms",
+            "The warm-up weight field accepts numeric input and exposes its unit."
+        )
+    }
+
     func testTappingUnitLabel_dismissesNumberKeyboard() {
         let app = XCUIApplication.launchedForTesting()
         openNewExerciseEditor(in: app)
 
-        app.textFields["Max"].tap()
+        let maxField = app.textFields["Working Max"]
+        maxField.tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the max field shows the number keyboard.")
 
-        app.staticTexts["kg"].tap()
+        maxField.coordinate(withNormalizedOffset: CGVector(dx: 1.05, dy: 0.5)).tap()
         XCTAssertTrue(
             keyboard.waitForNonExistence(timeout: 5.0), "Tapping outside the max field dismisses the keyboard."
         )
@@ -195,12 +243,14 @@ final class ExerciseEditorUITests: XCTestCase {
         openNewExerciseEditor(in: app)
         addSet(in: app)
 
-        app.textFields["Max"].tap()
+        app.textFields["Working Max"].tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the max field shows the number keyboard.")
 
-        app.staticTexts["% of Max"].tap()
+        let percentField = app.textFields["Percent of Max"]
+        percentField.coordinate(withNormalizedOffset: CGVector(dx: -0.4, dy: 0.5)).tap()
+
         XCTAssertTrue(
             keyboard.waitForNonExistence(timeout: 5.0), "Tapping outside the max field dismisses the keyboard."
         )
@@ -211,7 +261,7 @@ final class ExerciseEditorUITests: XCTestCase {
         openNewExerciseEditor(in: app)
         addSet(in: app)
 
-        app.textFields["Max"].tap()
+        app.textFields["Working Max"].tap()
 
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the max field shows the number keyboard.")
@@ -256,7 +306,10 @@ final class ExerciseEditorUITests: XCTestCase {
 
     private func addSet(in app: XCUIApplication) {
         app.buttons["Add Set"].tap()
-        XCTAssertTrue(app.textFields["% of Max"].waitForExistence(timeout: 5.0), "A working set is added by default.")
+        XCTAssertTrue(
+            app.textFields["Percent of Max"].waitForExistence(timeout: 5.0),
+            "A working set is added by default as an editable percent field."
+        )
     }
 
 }

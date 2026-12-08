@@ -83,6 +83,7 @@ final class ActiveWorkoutUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
 
         let weightField = app.textFields["Weight"]
+        XCTAssertEqual(weightField.elementType, .textField, "Workout weight keeps its editable text field role.")
         weightField.tap()
 
         let originalWeight = weightField.value as? String ?? ""
@@ -114,7 +115,11 @@ final class ActiveWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Push"].exists, "Keeping the workout leaves its sheet presented.")
         XCTAssertTrue(app.steppers["Reps: 11"].exists, "Keeping the workout preserves the edited reps.")
         XCTAssertEqual(toggle.value as? String, "1", "Keeping the workout preserves its reminder flag.")
-        XCTAssertEqual(weightField.value as? String, "42", "Keeping the workout preserves its edited weight.")
+        XCTAssertEqual(
+            weightField.value as? String,
+            "42 kilograms",
+            "Keeping the workout preserves its edited weight and unit."
+        )
         XCTAssertFalse(keyboard.exists, "Keeping the workout leaves the weight field unfocused.")
     }
 
@@ -317,7 +322,9 @@ final class ActiveWorkoutUITests: XCTestCase {
         )
 
         app.buttons["Add Set"].tap()
-        XCTAssertTrue(app.textFields["% of Max"].waitForExistence(timeout: 5.0), "A working set is added by default.")
+        XCTAssertTrue(
+            app.textFields["Percent of Max"].waitForExistence(timeout: 5.0), "A working set is added by default."
+        )
 
         let exerciseBackButton = app
             .navigationBars["Bench Press"]

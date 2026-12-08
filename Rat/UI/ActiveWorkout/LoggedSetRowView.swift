@@ -16,15 +16,16 @@ struct LoggedSetRowView: View {
                 .onChange(of: set.reps) { focusedField.wrappedValue = nil }
             HStack {
                 Text("Weight")
+                    .accessibilityHidden(true)
                 TextField("Weight", value: $set.weight, format: .number)
                     .focused(focusedField, equals: .setWeight(set.id))
                     .keyboardType(.decimalPad)
+                    .accessibilityLabel("Weight")
+                    .accessibilityValue("\(set.weight.formatted()) kilograms")
                 Text("kg")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Weight")
-                .accessibilityValue("\(set.weight.formatted()) kilograms")
             Toggle("Increase Next Time", isOn: $set.increaseNextTime)
                 .onChange(of: set.increaseNextTime) { focusedField.wrappedValue = nil }
         }

@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 6, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 15, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -54,7 +54,7 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q1–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
+**Q2–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
 order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
 decisions need approval. Saving only completed sets remains settled.
 
@@ -62,7 +62,6 @@ decisions need approval. Saving only completed sets remains settled.
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q1 | R6 — Restore and verify numeric VoiceOver semantics | Medium, uncertain | Concerns core editing accessibility. Finish real-device spoken-output and activation checks while preserving settled keyboard behavior. |
 | Q2 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
 | Q3 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
 | Q4 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
@@ -80,7 +79,7 @@ decisions need approval. Saving only completed sets remains settled.
 | Q11 | R14 — Share the production schema definition | Small | Reduces maintenance drift; not a functional or migration prerequisite. |
 | Q12 | R13 — Domain ownership and API contracts | Small | Narrow access-control, organization, and documentation cleanup. |
 | Q13 | R16 — Remove redundant guards around previews | Small | Simplifies preview declarations without an intended runtime behavior change. |
-| Q14 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric/focus behavior and avoid reworking R6's field changes. |
+| Q14 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric accessibility and focus behavior. |
 
 ### Lower current user impact, more complex work
 
@@ -107,7 +106,7 @@ decisions need approval. Saving only completed sets remains settled.
 ## Product task details (stable IDs)
 
 The IDs below are retained so existing migration references and approved choices remain valid. Execution order comes
-from Q1–Q17 above. Resolve each plan's outstanding decisions before implementation.
+from Q2–Q17 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 1. Exercise-level Increase Next Time
 
@@ -193,18 +192,21 @@ day using `dayPosition`, while program edits renumber those positions. Reproduce
 `[Push, Pull, Legs]`, then delete Push; the next workout repeats Pull instead of selecting Legs. Reordering days
 can similarly repeat the previously logged day.
 
-Consider tracking the day template's stable identifier. Define fallback behavior when that day has been removed
-and when existing sessions contain only a position. Cover reorder, deletion before the previous day, removal of
-the previous day, and wrapping. Any stored identifier change needs migration verification.
+**Proposed plan, awaiting approval.** Use `bugfix/preserve-workout-day-identity` for the change. Store the day
+template's UUID in new workout sessions as an optional field, and map it through the persistence service. Select the
+next day using the current order and that UUID. If the day was removed, use its former position modulo the current day
+count. For older sessions without a UUID, retain the existing position-based selection and restart at the first day if
+the position no longer exists. An empty program still has no next day.
 
-### R6. [P2] Preserve numeric fields' VoiceOver editing semantics
+The optional field is intended to support a lightweight migration, subject to the on-disk check. Matching by name
+avoids a schema change but fails for renamed or duplicate days. A custom migration could infer identifiers for some old
+sessions, with additional complexity and ambiguous matches. The proposed fallback cannot reconstruct the original order
+after multiple edits.
 
-The max, percentage, warm-up weight, and logged weight controls use native SwiftUI `TextField`s with their accessibility
-labels and values attached to the editable controls. Visual labels and units are hidden from accessibility when their
-information is already in the field value; the percent field value also includes its suggested weight. Values follow the
-field's focused presentation, including an empty value when a zero is cleared for editing. Verify spoken labels,
-editable traits, and actual activation for all four fields with VoiceOver on a device, while preserving settled keyboard
-dismissal behavior. Simulator accessibility trees do not establish on-device VoiceOver interaction.
+Keep the change within 500 lines, including focused view-model and persistence tests for reordering, deletion before or
+of the previous day, wrapping, and legacy sessions. Verify an on-disk upgrade from the current schema with a program and
+saved workout, then run the scoped tests and Release device build. The selection changes behind the existing UI, with no
+new labels, localization, or telemetry.
 
 ### R7. Replace positional Back-button queries in UI tests
 
@@ -296,7 +298,7 @@ Group these small simplifications while preserving current behavior:
   [View+ScrollsToTarget.swift](Rat/UI/Extensions/View+ScrollsToTarget.swift) during this helper cleanup.
 
 Verify the affected number-field and workout-seeding behavior with scoped tests and a Release build. Preserve the
-settled focus, keyboard-dismissal, autoscroll, and direct numeric accessibility behavior restored under R6.
+settled focus, keyboard-dismissal, autoscroll, and direct numeric accessibility behavior.
 
 ### R16. Remove redundant guards around previews
 
@@ -312,9 +314,8 @@ previews and a Release device build when implementing this cleanup.
 
 ### Verification limits
 
-Real-device behavior and spoken VoiceOver editing remain unverified. Physical-device checks require usable signing
-profiles for the app and test targets. R6 records the remaining device VoiceOver checks. Simulator UI checks cannot
-establish on-device behavior or migration safety; schema changes require on-disk upgrade checks.
+Physical-device checks require usable signing profiles for the app and test targets. Simulator UI checks cannot
+establish on-device behavior or migration safety. Schema changes require on-disk upgrade checks.
 
 ## Other backlog details and known limits
 
@@ -326,9 +327,9 @@ K2–K5 identify the additional proposals in the queue. Their implementation pla
   `ExerciseEditorUITests`, alongside the relevant R7/R8 test maintenance.
 - **K4 — Program cloning:** define the copy flow and which values are copied; copied programs and all descendants
   need independent identities. The feature remains a proposal, not an approved implementation plan.
-- **K5 — Remaining keyboard dismissal:** address section headers/navigation titles while preserving the settled
-  gesture constraints. Real-device and older-runtime behavior remain unverified; R6 records the limited simulator
-  VoiceOver evidence. Estimate again after a supported SwiftUI approach and reproduction are established.
+- **K5 — Remaining keyboard dismissal:** address section headers/navigation titles while preserving the settled gesture
+  constraints. Real-device and older-runtime behavior remain unverified. Estimate again after a supported SwiftUI
+  approach and reproduction are established.
 
 ## Post-v1
 

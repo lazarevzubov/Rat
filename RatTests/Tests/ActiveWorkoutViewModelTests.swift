@@ -1,3 +1,4 @@
+import Foundation
 @testable
 import Rat
 import Testing
@@ -102,6 +103,109 @@ struct ActiveWorkoutViewModelTests {
         await viewModel.handleAppear()
 
         #expect(viewModel.session?.dayName == "Push", "The cycle wraps back to the first day.")
+    }
+
+    @Test
+    func handleAppear_priorDayMoved_followsItsCurrentPosition() async {
+        var program = makePushPullLegsProgram()
+
+        let previousDay = program.dayTemplates[1]
+        let expectedDayID = program.dayTemplates[0].id
+
+        program.moveDay(from: IndexSet(integer: 1), to: 0)
+        program.dayTemplates[0].name = "Push"
+
+        let viewModel = await makeViewModel(program: program, previousDay: previousDay)
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "The next day follows the moved day by ID.")
+    }
+
+    @Test
+    func handleAppear_dayBeforePriorDayDeleted_followsPriorDayByID() async {
+        var program = makePushPullLegsProgram()
+
+        let previousDay = program.dayTemplates[1]
+        let expectedDayID = program.dayTemplates[2].id
+
+        program.deleteDay(at: IndexSet(integer: 0))
+        let viewModel = await makeViewModel(program: program, previousDay: previousDay)
+
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "Deleting an earlier day preserves cycling.")
+    }
+
+    @Test
+    func handleAppear_priorDayDeleted_usesItsFormerPosition() async {
+        var program = makePushPullLegsProgram()
+
+        let previousDay = program.dayTemplates[1]
+        let expectedDayID = program.dayTemplates[2].id
+
+        program.deleteDay(at: IndexSet(integer: 1))
+
+        let viewModel = await makeViewModel(program: program, previousDay: previousDay)
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "The next day takes the deleted day's place.")
+    }
+
+    @Test
+    func handleAppear_lastDayDeleted_wrapsToFirstDay() async {
+        var program = makePushPullLegsProgram()
+
+        let previousDay = program.dayTemplates[2]
+        let expectedDayID = program.dayTemplates[0].id
+
+        program.deleteDay(at: IndexSet(integer: 2))
+
+        let viewModel = await makeViewModel(program: program, previousDay: previousDay)
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "A deleted last day wraps to the first day.")
+    }
+
+    @Test
+    func handleAppear_priorDayMovedToEnd_wrapsToFirstDay() async {
+        var program = makePushPullLegsProgram()
+
+        let previousDay = program.dayTemplates[1]
+        let expectedDayID = program.dayTemplates[0].id
+
+        program.moveDay(from: IndexSet(integer: 1), to: 3)
+
+        let viewModel = await makeViewModel(program: program, previousDay: previousDay)
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "A moved last day wraps to the first day.")
+    }
+
+    @Test
+    func handleAppear_multipleDaysDeleted_wrapsFormerPosition() async {
+        var program = Program(
+            name: "Five Days",
+            dayTemplates: [
+                DayTemplate(name: "One", position: 0),
+                DayTemplate(name: "Two", position: 1),
+                DayTemplate(name: "Three", position: 2),
+                DayTemplate(name: "Four", position: 3),
+                DayTemplate(name: "Five", position: 4)
+            ]
+        )
+        let previousDay = program.dayTemplates[3]
+        let expectedDayID = program.dayTemplates[4].id
+
+        program.deleteDay(at: IndexSet(integersIn: 1...3))
+        let viewModel = await makeViewModel(program: program, previousDay: previousDay)
+
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "The former position wraps across remaining days.")
+    }
+
+    @Test
+    func handleAppear_legacyPositionMissing_seedsFirstDay() async {
+        let program = Program(name: "Push Pull Legs", dayTemplates: [DayTemplate(name: "Push", position: 0)])
+        let expectedDayID = program.dayTemplates[0].id
+
+        let service = WorkoutSessionStubService()
+        await service.setSessions(
+            [WorkoutSession(programID: program.id, date: .now, dayName: "Pull", dayPosition: 1)]
+        )
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
+        await viewModel.handleAppear()
+
+        #expect(viewModel.session?.dayTemplateID == expectedDayID, "A missing legacy position restarts the cycle.")
     }
 
     @Test
@@ -627,6 +731,39 @@ struct ActiveWorkoutViewModelTests {
                 && (viewModel.presentedError == nil),
             "Starting a retry clears the previous save error."
         )
+    }
+
+    // MARK: Private methods
+
+    private func makePushPullLegsProgram() -> Program {
+        Program(
+            name: "Push Pull Legs",
+            dayTemplates: [
+                DayTemplate(name: "Push", position: 0),
+                DayTemplate(name: "Pull", position: 1),
+                DayTemplate(name: "Legs", position: 2)
+            ]
+        )
+    }
+
+    private func makeViewModel(program: Program, previousDay: DayTemplate) async -> ActiveWorkoutViewModel {
+        let service = WorkoutSessionStubService()
+        await service.setSessions(
+            [
+                WorkoutSession(
+                    programID: program.id,
+                    date: .now,
+                    dayName: previousDay.name,
+                    dayPosition: previousDay.position,
+                    dayTemplateID: previousDay.id
+                )
+            ]
+        )
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
+        await viewModel.handleAppear()
+
+        return viewModel
     }
 
 }

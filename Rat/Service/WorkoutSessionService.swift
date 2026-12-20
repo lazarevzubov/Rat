@@ -75,6 +75,7 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
             date: entity.date,
             dayName: entity.dayName,
             dayPosition: entity.dayPosition,
+            dayTemplateID: entity.dayTemplateID,
             loggedExercises: entity.loggedExercises.sorted { $0.position < $1.position }.map(makeDomain(entity:)),
             id: entity.id
         )
@@ -106,6 +107,7 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
             date: session.date,
             dayName: session.dayName,
             dayPosition: session.dayPosition,
+            dayTemplateID: session.dayTemplateID,
             id: session.id
         )
         entity.loggedExercises = session.loggedExercises.map(makeEntity(exercise:))

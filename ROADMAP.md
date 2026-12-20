@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 15, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 18, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -10,6 +10,9 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 
 - `Program` → `DayTemplate` → `ExerciseTemplate` → `SetTemplate` defines a plan. Days cycle in position order;
   exercise names are free text, with autocomplete from exercise templates used across programs.
+- New sessions identify the day by UUID, so cycling follows its current position after edits. If that day was deleted,
+  the next day uses the recorded position modulo the current day count. Older sessions use the recorded position and
+  restart at the first day when that position is absent.
 - A set template is warm-up (a fixed weight) or working (a percentage of the exercise's working max), with target
   reps and position. Units are kg for v1.
 - `WorkoutSession` → `LoggedExercise` → `LoggedSet` snapshots the workout separately from templates, so later
@@ -54,7 +57,7 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q2–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
+**Q3–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
 order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
 decisions need approval. Saving only completed sets remains settled.
 
@@ -62,7 +65,6 @@ decisions need approval. Saving only completed sets remains settled.
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q2 | R4 — Keep workout cycling correct after day edits | Medium | Stable day identity needs legacy/deleted-day fallback decisions and migration proof. |
 | Q3 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
 | Q4 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
 | Q5 | Product task 3 — Save only completed sets | Medium | Corrects what a saved workout means; completion state, omitted exercises, and reminder rules need a coordinated plan after tasks 1–2. |
@@ -106,7 +108,7 @@ decisions need approval. Saving only completed sets remains settled.
 ## Product task details (stable IDs)
 
 The IDs below are retained so existing migration references and approved choices remain valid. Execution order comes
-from Q2–Q17 above. Resolve each plan's outstanding decisions before implementation.
+from Q3–Q17 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 1. Exercise-level Increase Next Time
 
@@ -184,29 +186,6 @@ product decisions need approval. Priority labels record severity; they are disti
 Each follow-up needs its own scoped plan, branch, regression coverage, and verification under `AGENTS.md`.
 Schema changes also require the on-disk migration proof described in task 1. Suggested remedies below are options
 for those plans, not settled implementation decisions.
-
-### R4. [P2] Preserve workout cycling when days are reordered or deleted
-
-[ActiveWorkoutViewModel.swift](Rat/UI/ActiveWorkout/ActiveWorkoutViewModel.swift) matches the previous workout's
-day using `dayPosition`, while program edits renumber those positions. Reproduced example: log Pull in
-`[Push, Pull, Legs]`, then delete Push; the next workout repeats Pull instead of selecting Legs. Reordering days
-can similarly repeat the previously logged day.
-
-**Proposed plan, awaiting approval.** Use `bugfix/preserve-workout-day-identity` for the change. Store the day
-template's UUID in new workout sessions as an optional field, and map it through the persistence service. Select the
-next day using the current order and that UUID. If the day was removed, use its former position modulo the current day
-count. For older sessions without a UUID, retain the existing position-based selection and restart at the first day if
-the position no longer exists. An empty program still has no next day.
-
-The optional field is intended to support a lightweight migration, subject to the on-disk check. Matching by name
-avoids a schema change but fails for renamed or duplicate days. A custom migration could infer identifiers for some old
-sessions, with additional complexity and ambiguous matches. The proposed fallback cannot reconstruct the original order
-after multiple edits.
-
-Keep the change within 500 lines, including focused view-model and persistence tests for reordering, deletion before or
-of the previous day, wrapping, and legacy sessions. Verify an on-disk upgrade from the current schema with a program and
-saved workout, then run the scoped tests and Release device build. The selection changes behind the existing UI, with no
-new labels, localization, or telemetry.
 
 ### R7. Replace positional Back-button queries in UI tests
 
@@ -292,8 +271,8 @@ Group these small simplifications while preserving current behavior:
   generic field framework for this cleanup.
 - [ActiveWorkoutViewModel.swift](Rat/UI/ActiveWorkout/ActiveWorkoutViewModel.swift)'s `sortedDayTemplates`
   computed property performs a sort and returns `nil` for an empty collection. Prefer a local sorted array and
-  explicit empty guard, or a clearly named method. This makes the work and the nonempty precondition visible
-  without introducing an optional collection; R4 separately tracks the cycling-identity defect.
+  explicit empty guard, or a clearly named method. This makes the work and the nonempty precondition visible without
+  introducing an optional collection.
 - Correct the properties section heading in
   [View+ScrollsToTarget.swift](Rat/UI/Extensions/View+ScrollsToTarget.swift) during this helper cleanup.
 

@@ -13,6 +13,8 @@ final class WorkoutSessionEntity {
     var dayName: String
     /// The day template's position within its program at logging time, used to suggest the next day in the cycle.
     var dayPosition: Int
+    /// The day template's identifier at logging time, if it was recorded.
+    var dayTemplateID: UUID?
     /// The entity's stable identifier.
     var id: UUID
     /// The exercises logged during this session, in order.
@@ -29,12 +31,16 @@ final class WorkoutSessionEntity {
     ///   - date: The date this workout took place.
     ///   - dayName: The day template's name at logging time.
     ///   - dayPosition: The day template's position within its program at logging time.
+    ///   - dayTemplateID: The day template's identifier at logging time.
     ///   - id: The entity's stable identifier. Defaults to a new identifier.
-    init(programID: UUID, date: Date, dayName: String, dayPosition: Int, id: UUID = UUID()) {
+    init(
+        programID: UUID, date: Date, dayName: String, dayPosition: Int, dayTemplateID: UUID? = nil, id: UUID = UUID()
+    ) {
         self.programID = programID
         self.date = date
         self.dayName = dayName
         self.dayPosition = dayPosition
+        self.dayTemplateID = dayTemplateID
         self.id = id
     }
 

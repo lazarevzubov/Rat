@@ -159,10 +159,23 @@ final class ActiveWorkoutViewModel {
     private func nextDayTemplate(
         in sortedDays: [DayTemplate], after mostRecentSession: WorkoutSession?
     ) -> DayTemplate {
-        guard let mostRecentSession,
-              let index = sortedDays.firstIndex(where: { $0.position == mostRecentSession.dayPosition }) else {
+        guard let mostRecentSession else {
             return sortedDays[0]
         }
+        if let dayTemplateID = mostRecentSession.dayTemplateID {
+            guard let index = sortedDays.firstIndex(where: { $0.id == dayTemplateID }) else {
+                guard mostRecentSession.dayPosition >= 0 else {
+                    return sortedDays[0]
+                }
+                return sortedDays[mostRecentSession.dayPosition % sortedDays.count]
+            }
+            return sortedDays[(index + 1) % sortedDays.count]
+        }
+
+        guard let index = sortedDays.firstIndex(where: { $0.position == mostRecentSession.dayPosition }) else {
+            return sortedDays[0]
+        }
+
         return sortedDays[(index + 1) % sortedDays.count]
     }
 
@@ -172,7 +185,9 @@ final class ActiveWorkoutViewModel {
             date: .now,
             dayName: dayTemplate.name,
             dayPosition: dayTemplate.position,
-            loggedExercises: dayTemplate.exerciseTemplates
+            dayTemplateID: dayTemplate.id,
+            loggedExercises: dayTemplate
+                .exerciseTemplates
                 .sorted { $0.position < $1.position }
                 .map(makeLoggedExercise(exerciseTemplate:))
         )
@@ -182,7 +197,8 @@ final class ActiveWorkoutViewModel {
         LoggedExercise(
             exerciseName: exerciseTemplate.name,
             position: exerciseTemplate.position,
-            loggedSets: exerciseTemplate.setTemplates
+            loggedSets: exerciseTemplate
+                .setTemplates
                 .sorted { $0.position < $1.position }
                 .map { makeLoggedSet(setTemplate: $0, exerciseMax: exerciseTemplate.max) }
         )

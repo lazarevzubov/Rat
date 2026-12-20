@@ -107,6 +107,7 @@ struct WorkoutSessionPersistenceServiceTests {
         expected.date = Date(timeIntervalSinceReferenceDate: 2_000)
         expected.dayName = "Upper"
         expected.dayPosition = 2
+        expected.dayTemplateID = UUID()
         expected.loggedExercises.removeLast()
 
         expected.loggedExercises[0].exerciseName = "Incline Bench Press"
@@ -285,6 +286,7 @@ struct WorkoutSessionPersistenceServiceTests {
             date: date,
             dayName: "Push",
             dayPosition: 0,
+            dayTemplateID: UUID(),
             loggedExercises: [
                 LoggedExercise(
                     exerciseName: "Bench Press",
@@ -361,7 +363,8 @@ struct WorkoutSessionPersistenceServiceTests {
                 programID: session.programID,
                 session.date,
                 dayName: session.dayName,
-                dayPosition: session.dayPosition
+                dayPosition: session.dayPosition,
+                dayTemplateID: session.dayTemplateID
             )
         ]
             + session.loggedExercises.flatMap { exercise in
@@ -383,7 +386,7 @@ struct WorkoutSessionPersistenceServiceTests {
 
     private enum SessionValue: Equatable {
 
-        case session(UUID, programID: UUID, Date, dayName: String, dayPosition: Int)
+        case session(UUID, programID: UUID, Date, dayName: String, dayPosition: Int, dayTemplateID: UUID?)
         case exercise(UUID, exerciseName: String, position: Int)
         case set(UUID, SetKind, weight: Double, reps: Int, position: Int, increaseNextTime: Bool)
 

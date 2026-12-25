@@ -30,6 +30,12 @@ git -C "$repository" archive "$baseline" | tar -x -C "$scratch/baseline"
 cp -R \
     "$repository/Rat" "$repository/RatTests" "$repository/RatUITests" "$repository/Rat.xcodeproj" "$scratch/candidate/"
 
+conditions=DEBUG
+if grep -q 'var dayTemplateID:' "$scratch/baseline/Rat/BusinessLogic/Domain/WorkoutSession.swift"
+then
+    conditions+=" BASELINE_HAS_DAY_TEMPLATE_ID"
+fi
+
 store_name="RatDayIdentity-$(uuidgen)"
 for phase in baseline candidate
 do
@@ -39,7 +45,7 @@ done
 
 for phase in baseline candidate
 do
-    echo "Running $phase probes on the dedicated simulator"
+    echo "Running $phase probes on the dedicated simulator ($conditions)"
 
     test_arguments=(
         -project "$scratch/$phase/Rat.xcodeproj" -scheme Rat
@@ -48,11 +54,13 @@ do
         -resultBundlePath "$scratch/$phase.xcresult" -collect-test-diagnostics never
         test -only-testing:RatTests/DayIdentityMigrationProbeTests
     )
+    phase_conditions=$conditions
     if [[ $phase == baseline ]]
     then
-        test_arguments+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG DAY_IDENTITY_BASELINE")
+        phase_conditions+=" DAY_IDENTITY_BASELINE"
     fi
-    expected_tests=8
+    test_arguments+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$phase_conditions")
+    expected_tests=9
 
     xcodebuild "${test_arguments[@]}" > "$scratch/$phase-test.log" 2>&1
     xcrun xcresulttool get test-results summary --path "$scratch/$phase.xcresult" --format json \
@@ -66,4 +74,5 @@ assert result["failedTests"] == 0
 ' "$expected_tests"
 done
 
-echo "Day identity migration passed. The isolated simulator retains probe stores prefixed with $store_name."
+echo \
+    "Day identity and reminder migration passed. The isolated simulator retains probe stores prefixed with $store_name."

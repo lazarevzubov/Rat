@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A single row for logging one set's actual weight, reps, and whether to increase it next time.
+/// A single row for logging one set's actual weight and reps.
 struct LoggedSetRowView: View {
 
     // MARK: - Properties
@@ -26,8 +26,6 @@ struct LoggedSetRowView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
-            Toggle("Increase Next Time", isOn: $set.increaseNextTime)
-                .onChange(of: set.increaseNextTime) { focusedField.wrappedValue = nil }
         }
             .contentShape(Rectangle())
             .onTapGesture { focusedField.wrappedValue = nil }

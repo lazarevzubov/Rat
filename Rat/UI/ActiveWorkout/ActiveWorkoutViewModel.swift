@@ -37,7 +37,7 @@ final class ActiveWorkoutViewModel {
     }
     /// Set to `true` once the session has been saved, telling the view it should dismiss itself.
     private(set) var didSave = false
-    /// The exercise names the view should show an "increase next time" banner for.
+    /// The names of exercises flagged for a working max increase in the most recent session.
     private(set) var flaggedExerciseNames = Set<String>()
     /// The error from the most recently failed load or save, if any.
     private(set) var presentedError: Error?
@@ -81,7 +81,7 @@ final class ActiveWorkoutViewModel {
 
             flaggedExerciseNames = Set(
                 (mostRecentSession?.loggedExercises ?? [])
-                    .filter { $0.loggedSets.contains { $0.increaseNextTime } }
+                    .filter(\.increaseNextTime)
                     .map(\.exerciseName)
             )
 

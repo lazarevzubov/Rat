@@ -86,6 +86,7 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
             exerciseName: entity.exerciseName,
             position: entity.position,
             loggedSets: entity.loggedSets.sorted { $0.position < $1.position }.map(makeDomain(entity:)),
+            increaseNextTime: entity.increaseNextTime,
             id: entity.id
         )
     }
@@ -96,7 +97,6 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
             weight: entity.weight,
             reps: entity.reps,
             position: entity.position,
-            increaseNextTime: entity.increaseNextTime,
             id: entity.id
         )
     }
@@ -117,7 +117,10 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
 
     private func makeEntity(exercise: LoggedExercise) -> LoggedExerciseEntity {
         let entity = LoggedExerciseEntity(
-            exerciseName: exercise.exerciseName, position: exercise.position, id: exercise.id
+            exerciseName: exercise.exerciseName,
+            position: exercise.position,
+            increaseNextTime: exercise.increaseNextTime,
+            id: exercise.id
         )
         entity.loggedSets = exercise.loggedSets.map(makeEntity(set:))
 
@@ -130,7 +133,6 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
             weight: set.weight,
             reps: set.reps,
             position: set.position,
-            increaseNextTime: set.increaseNextTime,
             id: set.id
         )
     }

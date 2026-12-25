@@ -238,8 +238,16 @@ struct ActiveWorkoutViewModelTests {
 
     @Test
     func handleAppear_priorSessionFlaggedExercise_recordsFlaggedExerciseName() async {
-        let program = Program(name: "Push Pull Legs", dayTemplates: [DayTemplate(name: "Push", position: 0)])
-        let flaggedSet = LoggedSet(kind: .working, weight: 80, reps: 5, position: 0, increaseNextTime: true)
+        let exercise = ExerciseTemplate(
+            name: "Bench Press",
+            position: 0,
+            max: 100,
+            setTemplates: [SetTemplate(kind: .working, targetReps: 5, position: 0, percentOfMax: 80)]
+        )
+        let program = Program(
+            name: "Push Pull Legs",
+            dayTemplates: [DayTemplate(name: "Push", position: 0, exerciseTemplates: [exercise])]
+        )
 
         let service = WorkoutSessionStubService()
         await service.setSessions(
@@ -250,7 +258,8 @@ struct ActiveWorkoutViewModelTests {
                     dayName: "Push",
                     dayPosition: 0,
                     loggedExercises: [
-                        LoggedExercise(exerciseName: "Bench Press", position: 0, loggedSets: [flaggedSet])
+                        LoggedExercise(exerciseName: "Bench Press", position: 0, increaseNextTime: true),
+                        LoggedExercise(exerciseName: "Overhead Press", position: 1)
                     ]
                 )
             ]
@@ -259,9 +268,15 @@ struct ActiveWorkoutViewModelTests {
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
 
+        let seededExercise = viewModel.session?.loggedExercises.first
         #expect(
-            viewModel.flaggedExerciseNames == ["Bench Press"],
-            "Exercises with a set flagged to increase next time are surfaced to the view."
+            (viewModel.flaggedExerciseNames == ["Bench Press"])
+                && (seededExercise?.increaseNextTime == false)
+                && (seededExercise?.loggedSets.first?.weight == 80),
+            """
+            Only the flagged exercise shows a reminder. Its new flag starts off and its suggested weight stays \
+            unchanged.
+            """
         )
     }
 
@@ -341,24 +356,25 @@ struct ActiveWorkoutViewModelTests {
         await viewModel.handleAppear()
 
         let sessionID = viewModel.session?.id
-        let editedSet = LoggedSet(kind: .working, weight: 85, reps: 6, position: 0, increaseNextTime: true)
+        let editedSet = LoggedSet(kind: .working, weight: 85, reps: 6, position: 0)
 
         viewModel.session?.loggedExercises = [
-            LoggedExercise(exerciseName: "Bench Press", position: 0, loggedSets: [editedSet])
+            LoggedExercise(exerciseName: "Bench Press", position: 0, loggedSets: [editedSet], increaseNextTime: true)
         ]
         viewModel.handleCancelButtonTap()
         viewModel.handleKeepWorkingOutButtonTap()
 
-        let retainedSet = viewModel.session?.loggedExercises.first?.loggedSets.first
+        let retainedExercise = viewModel.session?.loggedExercises.first
+        let retainedSet = retainedExercise?.loggedSets.first
         #expect(
             !viewModel.showingDiscardConfirmation
                 && !viewModel.shouldDismiss
                 && viewModel.interactiveDismissDisabled
                 && (viewModel.session?.id == sessionID)
+                && (retainedExercise?.increaseNextTime == true)
                 && (retainedSet?.id == editedSet.id)
                 && (retainedSet?.weight == 85)
-                && (retainedSet?.reps == 6)
-                && (retainedSet?.increaseNextTime == true),
+                && (retainedSet?.reps == 6),
             "Keeping the workout closes confirmation and retains its identity, edits, and reminder flags."
         )
     }

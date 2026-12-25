@@ -112,12 +112,12 @@ struct WorkoutSessionPersistenceServiceTests {
 
         expected.loggedExercises[0].exerciseName = "Incline Bench Press"
         expected.loggedExercises[0].position = 1
+        expected.loggedExercises[0].increaseNextTime = false
         expected.loggedExercises[0].loggedSets.removeLast()
         expected.loggedExercises[0].loggedSets[0].kind = .working
         expected.loggedExercises[0].loggedSets[0].weight = 82.5
         expected.loggedExercises[0].loggedSets[0].reps = 8
         expected.loggedExercises[0].loggedSets[0].position = 1
-        expected.loggedExercises[0].loggedSets[0].increaseNextTime = true
 
         expected.loggedExercises[0].loggedSets.insert(
             LoggedSet(kind: .warmUp, weight: 25.5, reps: 10, position: 0), at: 0
@@ -126,7 +126,8 @@ struct WorkoutSessionPersistenceServiceTests {
             LoggedExercise(
                 exerciseName: "Row",
                 position: 0,
-                loggedSets: [LoggedSet(kind: .working, weight: 60, reps: 6, position: 0)]
+                loggedSets: [LoggedSet(kind: .working, weight: 60, reps: 6, position: 0)],
+                increaseNextTime: true
             ),
             at: 0
         )
@@ -293,8 +294,9 @@ struct WorkoutSessionPersistenceServiceTests {
                     position: 0,
                     loggedSets: [
                         LoggedSet(kind: .warmUp, weight: 20.5, reps: 10, position: 0),
-                        LoggedSet(kind: .working, weight: 80, reps: 5, position: 1, increaseNextTime: true)
-                    ]
+                        LoggedSet(kind: .working, weight: 80, reps: 5, position: 1)
+                    ],
+                    increaseNextTime: true
                 ),
                 LoggedExercise(
                     exerciseName: "Overhead Press",
@@ -368,16 +370,16 @@ struct WorkoutSessionPersistenceServiceTests {
             )
         ]
             + session.loggedExercises.flatMap { exercise in
-                [.exercise(exercise.id, exerciseName: exercise.exerciseName, position: exercise.position)]
+                [
+                    .exercise(
+                        exercise.id,
+                        exerciseName: exercise.exerciseName,
+                        position: exercise.position,
+                        increaseNextTime: exercise.increaseNextTime
+                    )
+                ]
                     + exercise.loggedSets.map {
-                        .set(
-                            $0.id,
-                            $0.kind,
-                            weight: $0.weight,
-                            reps: $0.reps,
-                            position: $0.position,
-                            increaseNextTime: $0.increaseNextTime
-                        )
+                        .set($0.id, $0.kind, weight: $0.weight, reps: $0.reps, position: $0.position)
                     }
             }
     }
@@ -387,8 +389,8 @@ struct WorkoutSessionPersistenceServiceTests {
     private enum SessionValue: Equatable {
 
         case session(UUID, programID: UUID, Date, dayName: String, dayPosition: Int, dayTemplateID: UUID?)
-        case exercise(UUID, exerciseName: String, position: Int)
-        case set(UUID, SetKind, weight: Double, reps: Int, position: Int, increaseNextTime: Bool)
+        case exercise(UUID, exerciseName: String, position: Int, increaseNextTime: Bool)
+        case set(UUID, SetKind, weight: Double, reps: Int, position: Int)
 
     }
 

@@ -73,8 +73,8 @@ scripts outside `Rat/`, `RatTests/`, and `RatUITests/` so they are not included 
   Wrap assertion messages around 120 columns. Search all UI tests when a visible label or navigation flow changes.
 - `TEST` selects an in-memory store only in Debug builds. `XCUIApplication.launchedForTesting()` sets it;
   persistence/migration checks need an on-disk store instead.
-- Use a dedicated available simulator and scratch DerivedData. Run regression experiments in scratch copies.
-  Schema changes require a real on-disk migration check; see `ROADMAP.md` task 1.
+- Use a dedicated available simulator and scratch DerivedData. Run regression experiments in scratch copies. Schema
+  changes require the [on-disk upgrade checks](ROADMAP.md#on-disk-upgrade-checks).
 - Also check a Release device build for implementation changes as scoped in the plan, especially changes to
   configuration, previews, or `#if DEBUG`. Single-file editor diagnostics do not replace an Xcode build.
 

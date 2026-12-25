@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 18, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 22, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -17,8 +17,9 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
   reps and position. Units are kg for v1.
 - `WorkoutSession` → `LoggedExercise` → `LoggedSet` snapshots the workout separately from templates, so later
   program edits do not rewrite history.
-- **Current implementation:** `increaseNextTime` is stored per logged set; a small exercise-header reminder reads
-  flags from only the most recent session. Moving it to the exercise and fixing multi-day reminders are tasks 1–2.
+- Each logged exercise has one “Increase Next Time” switch for its working max. It starts off in every new workout and
+  never changes weights automatically. The header reads reminders by name from the program's most recent workout only.
+  Upgrading from per-set reminders clears those flags and preserves programs and history.
 - The active workout is one scrollable list grouped by exercise. Currently Save records all seeded sets, and
   workout edits affect the session only; completion tracking and program writeback remain unfinished.
 - Save accepts one in-flight session snapshot, disables editing, and shows “Saving…”. Repeated saves through the shared
@@ -57,7 +58,7 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q3–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
+**Q4–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
 order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
 decisions need approval. Saving only completed sets remains settled.
 
@@ -65,10 +66,9 @@ decisions need approval. Saving only completed sets remains settled.
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q3 | Product task 1 — Exercise-level Increase Next Time | Medium | Enables the requested reminder workflow; the existing-flag migration choice and on-disk upgrade proof drive effort. |
-| Q4 | Product task 2 — Reliable reminders across program days | Small–medium, blocked | Complete the reminder outcome immediately after task 1. Its smaller isolated diff cannot precede the flag representation it depends on. |
-| Q5 | Product task 3 — Save only completed sets | Medium | Corrects what a saved workout means; completion state, omitted exercises, and reminder rules need a coordinated plan after tasks 1–2. |
-| Q6 | Product task 5 — Workout edits updating program defaults | Large | Requires coordinated program writes plus settled completion/discard behavior and working-max policy. Preserve the current autosave and discard behavior while following product tasks 1–3. |
+| Q4 | Product task 2 — Reliable reminders across program days | Small–medium | Intervening days hide exercise reminders. The display choice is pending. |
+| Q5 | Product task 3 — Save only completed sets | Medium | Completion state, omitted exercises, and reminder rules need a coordinated plan after task 2. |
+| Q6 | Product task 5 — Workout edits updating program defaults | Large | Coordinate program writes with completion tracking and a working-max policy while preserving autosave and discard behavior. |
 
 ### Lower current user impact, easier improvements
 
@@ -96,8 +96,7 @@ decisions need approval. Saving only completed sets remains settled.
 - Keep explicit on-disk persistence and migration harnesses on disk.
 - Repair R7's navigation queries before relying on affected UI tests. R7/R8/R12/K3 work stays at Q9.
 - R14 may be a small preparation task if a schema-owning change actually needs it, but it must not block unrelated
-  data-safety fixes or substitute for migration proof. Preserve separate proposed branches for product tasks
-  1 and 2; confirmation of that split and the existing product decisions remain pending.
+  data-safety fixes or substitute for migration proof.
 - Run D1, the ignored-navigation-tap device retest below, alongside the next relevant UI verification when a
   device is available. It is an investigation, not an assumed gesture fix or a global blocker. If reproduced as
   a core navigation failure, prioritize the resulting fix by its observed impact and estimated effort.
@@ -105,44 +104,26 @@ decisions need approval. Saving only completed sets remains settled.
   duplicate feature rows. A UI change needs accessible labels/state and current English text; the app still
   has no localization or telemetry, so any need for those should be explicit in the scoped plan.
 
+### On-disk upgrade checks
+
+For schema changes, create an on-disk store with the baseline build on a dedicated simulator. Save a program and
+workout, verify the stored values, then install the changed build over it on the same simulator. Reopen the same store
+and verify the program hierarchy, workout history, and intended migration behavior. Ordinary UI tests use `TEST` and an
+in-memory store. If migration fails, preserve the store and revise the strategy before proceeding.
+
 ## Product task details (stable IDs)
 
-The IDs below are retained so existing migration references and approved choices remain valid. Execution order comes
-from Q3–Q17 above. Resolve each plan's outstanding decisions before implementation.
-
-### 1. Exercise-level Increase Next Time
-
-Requested behavior: one manual reminder flag for an exercise's working base weight, rather than a flag on each set.
-This remains a reminder; no automatic weight increase was requested.
-
-Proposed branch: `feature/exercise-level-increase-next-time`.
-Move the flag from `LoggedSet`/`LoggedSetEntity` to `LoggedExercise`/`LoggedExerciseEntity`, update service mapping
-and VM logic, and show one toggle at the end of each exercise section. Preserve keyboard-dismissal behavior.
-The proposed new stored property has an inline default of `false`; migration behavior must be demonstrated.
-
-**Decision needed:** discard existing per-set reminder flags during lightweight migration (recommended),
-or preserve them with a custom versioned migration. The former is smaller but loses those reminders; the latter
-preserves them and adds migration machinery. Also confirm the proposed split of tasks 1 and 2 into separate branches.
-
-**Required verification before merge:**
-
-- Adapt the flag round-trip persistence, VM, and active-workout UI tests; demonstrate regressions in scratch copies.
-- Create an on-disk store using the current baseline, containing a program and saved workout. Confirm the test
-  harness preserves it across runs, then install the changed build over it on the same simulator.
-- Assert that the program and workout history survive, as well as the chosen reminder-migration behavior. Ordinary
-  UI tests use `TEST` and an in-memory store, so they cannot establish migration safety.
-- Run the scoped tests and Release device build. If migration fails, revise the strategy before proceeding;
-  startup must remain on the failure screen with the existing store preserved.
+Execution order comes from Q4–Q17 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 2. Reliable, visible reminders
 
 Current defect: the VM reads one latest session for the whole program, so intervening Pull/Legs days hide a flag
 from the previous Push day. The current caption is also easy to miss.
 
-Proposed branch: `bugfix/increase-next-time-banner`, after task 1.
-Add a service query returning each exercise name's newest logged occurrence within the program, across all days.
-Keep the existing latest-session query for day cycling. Prefer querying logged exercises and choosing the newest
-per name; walking sessions newest-first is the fallback if the SwiftData relationship predicate is unsuitable.
+Use a separate branch for this task. The proposed name is `bugfix/increase-next-time-banner`. Add a service query
+returning each exercise name's newest logged occurrence within the program, across all days. Keep the existing
+latest-session query for day cycling. Prefer querying logged exercises and choosing the newest per name; walking
+sessions newest-first is the fallback if the SwiftData relationship predicate is unsuitable.
 
 **Decision needed:** the proposed reminder is a tinted first row in the exercise section, with an arrow icon and
 “Increase today – flagged last time”. A larger header caption is a smaller alternative, but remains in the header.
@@ -183,9 +164,9 @@ The row `simultaneousGesture` is a suspect, not a confirmed cause or an approved
 The proposed queue assigns execution ranks using user impact, effort, and dependencies. These implementation plans and
 product decisions need approval. Priority labels record severity; they are distinct from Q-ranks and effort estimates.
 
-Each follow-up needs its own scoped plan, branch, regression coverage, and verification under `AGENTS.md`.
-Schema changes also require the on-disk migration proof described in task 1. Suggested remedies below are options
-for those plans, not settled implementation decisions.
+Each follow-up needs its own scoped plan, branch, regression coverage, and verification under `AGENTS.md`. Schema
+changes also require the [on-disk upgrade checks](#on-disk-upgrade-checks). Suggested remedies below remain open for
+discussion.
 
 ### R7. Replace positional Back-button queries in UI tests
 

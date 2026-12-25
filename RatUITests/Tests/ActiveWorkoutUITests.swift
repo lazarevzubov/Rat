@@ -12,7 +12,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testStartWorkout_logSetAndSave_dismissesToProgramEditor() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -23,11 +23,10 @@ final class ActiveWorkoutUITests: XCTestCase {
 
         app.steppers["Reps: 10"].buttons["Increment"].tap()
 
-        let toggle = app.switches["Increase Next Time"]
-        // The row also has a Stepper and a TextField, so the switch's own hit area—not the whole row—must be tapped;
-        // its reported accessibility frame includes the label, so a plain `tap()` lands there instead of the switch.
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        XCTAssertEqual(toggle.value as? String, "1", "The set is flagged to increase next time.")
+        let toggle = app.switches["Increase Next Time for Bench Press"]
+        toggle.switches.element.tap()
+
+        XCTAssertEqual(toggle.value as? String, "1", "The exercise is flagged to increase next time.")
 
         app.textFields["Weight"].tap()
         let keyboard = app.keyboards.element
@@ -47,13 +46,30 @@ final class ActiveWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Push"].waitForExistence(timeout: 5.0), "The day cycles back around to Push.")
         XCTAssertTrue(
             increaseNextTimeReminder(in: app).waitForExistence(timeout: 5.0),
-            "The flagged exercise shows the increase-next-time banner in its next session."
+            "The flagged exercise shows its reminder in the next session."
         )
+        XCTAssertEqual(toggle.value as? String, "0", "The next workout starts with a fresh reminder switch.")
+    }
+
+    func testExerciseWithTwoSets_showsOneReminderSwitch() {
+        let app = XCUIApplication.launchedForTesting()
+        addProgram(in: app, named: "Push Pull Legs", setCount: 2)
+
+        app.staticTexts["Push Pull Legs"].tap()
+        app.buttons["Start Workout"].tap()
+
+        let weights = app.textFields.matching(identifier: "Weight")
+        XCTAssertTrue(weights.element(boundBy: 1).waitForExistence(timeout: 5.0), "Both sets are ready to log.")
+
+        let reminders = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Increase Next Time"))
+
+        XCTAssertEqual(reminders.count, 1, "Both sets share one exercise reminder.")
+        XCTAssertEqual(reminders.element.label, "Increase Next Time for Bench Press", "The switch names its exercise.")
     }
 
     func testSwipingUnchangedWorkout_keepsSheetPresented() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -73,14 +89,14 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testCancelThenKeepWorkingOut_preservesEditsAndDismissesKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
         app.steppers["Reps: 10"].buttons["Increment"].tap()
 
-        let toggle = app.switches["Increase Next Time"]
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let toggle = app.switches["Increase Next Time for Bench Press"]
+        toggle.switches.element.tap()
 
         let weightField = app.textFields["Weight"]
         XCTAssertEqual(weightField.elementType, .textField, "Workout weight keeps its editable text field role.")
@@ -125,14 +141,14 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testCancelThenDiscard_restartsWithUnsavedDefaults() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
         app.steppers["Reps: 10"].buttons["Increment"].tap()
 
-        let toggle = app.switches["Increase Next Time"]
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let toggle = app.switches["Increase Next Time for Bench Press"]
+        toggle.switches.element.tap()
 
         XCTAssertEqual(toggle.value as? String, "1", "The workout has an unsaved reminder before it is discarded.")
 
@@ -167,7 +183,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testTappingBlankSpace_dismissesWeightKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -176,7 +192,7 @@ final class ActiveWorkoutUITests: XCTestCase {
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the weight field shows the number keyboard.")
 
-        app.blankSpace(below: app.switches["Increase Next Time"]).tap()
+        app.blankSpace(below: app.switches["Increase Next Time for Bench Press"]).tap()
 
         XCTAssertTrue(
             keyboard.waitForNonExistence(timeout: 5.0), "Tapping outside the weight field dismisses the keyboard."
@@ -185,7 +201,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testDraggingFromContent_dismissesWeightKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -205,7 +221,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testTappingWeightField_keepsKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -219,7 +235,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testTappingStepper_dismissesWeightKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -238,7 +254,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     func testTappingToggle_dismissesWeightKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -247,20 +263,24 @@ final class ActiveWorkoutUITests: XCTestCase {
         let keyboard = app.keyboards.element
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "Tapping the weight field shows the number keyboard.")
 
-        let toggle = app.switches["Increase Next Time"]
-
-        // The switch's reported frame spans the whole row, so only its trailing edge is the actual switch.
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let toggle = app.switches["Increase Next Time for Bench Press"]
+        toggle.switches.element.tap()
 
         XCTAssertTrue(
             keyboard.waitForNonExistence(timeout: 5.0), "Tapping outside the weight field dismisses the keyboard."
         )
-        XCTAssertEqual(toggle.value as? String, "1", "The toggle still toggles.")
+        XCTAssertEqual(toggle.value as? String, "1", "The exercise reminder turns on.")
+
+        app.textFields["Weight"].tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "The weight field can regain focus.")
+
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5.0), "Tapping the reminder label dismisses the keyboard.")
     }
 
     func testTappingKindCaption_dismissesWeightKeyboard() {
         let app = XCUIApplication.launchedForTesting()
-        addProgramWithDayExerciseAndSet(in: app, named: "Push Pull Legs")
+        addProgram(in: app, named: "Push Pull Legs")
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
@@ -284,7 +304,7 @@ final class ActiveWorkoutUITests: XCTestCase {
             .element
     }
 
-    private func addProgramWithDayExerciseAndSet(in app: XCUIApplication, named name: String) {
+    private func addProgram(in app: XCUIApplication, named name: String, setCount: Int = 1) {
         app.buttons["Add Program"].tap()
 
         let nameField = app.textFields["Program Name"]
@@ -315,16 +335,17 @@ final class ActiveWorkoutUITests: XCTestCase {
         exerciseNameField.tap()
         exerciseNameField.typeText("Bench Press")
 
-        XCTAssertEqual(
-            exerciseNameField.value as? String,
-            "Bench Press",
-            "The exercise name is entered before adding its set."
+        let nameEntered = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "Bench Press"), object: exerciseNameField
         )
+        wait(for: [nameEntered], timeout: 5.0)
 
-        app.buttons["Add Set"].tap()
-        XCTAssertTrue(
-            app.textFields["Percent of Max"].waitForExistence(timeout: 5.0), "A working set is added by default."
-        )
+        for index in 0..<setCount {
+            app.buttons["Add Set"].tap()
+
+            let percentage = app.textFields.matching(identifier: "Percent of Max").element(boundBy: index)
+            XCTAssertTrue(percentage.waitForExistence(timeout: 5.0), "A working set is added by default.")
+        }
 
         let exerciseBackButton = app
             .navigationBars["Bench Press"]

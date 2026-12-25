@@ -24,6 +24,15 @@ struct ActiveWorkoutView: View {
                         ForEach($exercise.loggedSets) { $set in
                             LoggedSetRowView(set: $set, focusedField: $focusedField)
                         }
+
+                        let name = exercise.exerciseName.isEmpty
+                            ? "Untitled Exercise"
+                            : exercise.exerciseName
+                        Toggle("Increase Next Time", isOn: $exercise.increaseNextTime)
+                            .accessibilityLabel("Increase Next Time for \(name)")
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(TapGesture().onEnded { focusedField = nil })
+                            .onChange(of: exercise.increaseNextTime) { focusedField = nil }
                     } header: {
                         exerciseHeader(name: exercise.exerciseName)
                     }

@@ -134,6 +134,73 @@ struct DayIdentityMigrationProbeTests {
     }
 
     @Test
+    func fetchMostRecentSession_afterUpgrade_clearsSetReminderAndPreservesHistory() async throws {
+        let programID = try makeIdentifier("00000000-0000-0000-0000-000000000001")
+        let dayID = try makeIdentifier("00000000-0000-0000-0000-000000000002")
+        let sessionID = try makeIdentifier("00000000-0000-0000-0000-000000000004")
+        let exerciseID = try makeIdentifier("00000000-0000-0000-0000-000000000005")
+        let setID = try makeIdentifier("00000000-0000-0000-0000-000000000006")
+        let container = try makeContainer(for: #function)
+
+#if DAY_IDENTITY_BASELINE
+        let day = DayTemplate(name: "Push", position: .zero, id: dayID)
+        let program = Program(name: "Migration Program", dayTemplates: [day], id: programID)
+
+        let loggedSet = LoggedSet(
+            kind: .working, weight: 82.5, reps: 6, position: .zero, increaseNextTime: true, id: setID
+        )
+
+        var session = WorkoutSession(
+            programID: program.id,
+            date: Date(timeIntervalSince1970: .zero),
+            dayName: day.name,
+            dayPosition: day.position,
+            id: sessionID
+        )
+#if BASELINE_HAS_DAY_TEMPLATE_ID
+        session.dayTemplateID = day.id
+#endif
+        session.loggedExercises = [
+            LoggedExercise(exerciseName: "Bench", position: .zero, loggedSets: [loggedSet], id: exerciseID)
+        ]
+        try await save(program: program, session: session, in: container)
+#endif
+
+        let savedProgram = try await fetchProgram(in: container)
+        let savedSession = try await fetchSession(in: container)
+
+        let exercise = savedSession.loggedExercises.first
+        let firstSet = exercise?.loggedSets.first
+
+#if BASELINE_HAS_DAY_TEMPLATE_ID
+        let dayMatches = savedSession.dayTemplateID == dayID
+#elseif DAY_IDENTITY_BASELINE
+        let dayMatches = savedSession.dayName == "Push"
+#else
+        let dayMatches = savedSession.dayTemplateID == nil
+#endif
+
+#if DAY_IDENTITY_BASELINE
+        let reminderMatches = firstSet?.increaseNextTime == true
+#else
+        let reminderMatches = exercise?.increaseNextTime == false
+#endif
+
+        #expect(
+            (savedProgram.id == programID)
+                && (savedProgram.dayTemplates.first?.id == dayID)
+                && (savedSession.id == sessionID)
+                && dayMatches
+                && (exercise?.id == exerciseID)
+                && (firstSet?.id == setID)
+                && (firstSet?.weight == 82.5)
+                && (firstSet?.reps == 6)
+                && reminderMatches,
+            "The flagged set and its workout survive the upgrade with the exercise reminder off."
+        )
+    }
+
+    @Test
     func fetchMostRecentSession_afterUpgrade_leavesDayIdentifierEmpty() async throws {
         let program = Program(name: "Migration Program", id: try makeIdentifier("00000000-0000-0000-0000-000000000001"))
         let session = WorkoutSession(
@@ -225,7 +292,7 @@ struct DayIdentityMigrationProbeTests {
             cloudKitDatabase: .none
         )
 
-        return try ModelContainer(for: schema, configurations: configuration)
+        return try ModelContainerFactory.makeModelContainer(schema: schema, configuration: configuration)
     }
 
     private func makeIdentifier(_ value: String) throws(ProbeError) -> UUID {

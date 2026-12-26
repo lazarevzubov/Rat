@@ -6,6 +6,11 @@ protocol WorkoutSessionService: Actor {
 
     // MARK: - Methods
 
+    /// Fetches reminders across all days of the given program, matching exercises by their exact names.
+    /// - Parameter programID: The identifier of the program to fetch reminders for.
+    /// - Returns: Names with at least one increase flag on their most recent workout date.
+    /// - Throws: An error if the fetch failed.
+    nonisolated func fetchFlaggedExerciseNames(forProgramWithID programID: UUID) async throws -> Set<String>
     /// Fetches the most recently logged session for the given program, if any.
     /// - Parameter programID: The identifier of the program to fetch the most recent session for.
     /// - Returns: The most recently logged session, or `nil` if none has been logged yet.
@@ -40,6 +45,33 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
     // MARK: - Methods
 
     // MARK: WorkoutSessionService protocol methods
+
+    nonisolated func fetchFlaggedExerciseNames(forProgramWithID programID: UUID) async throws -> Set<String> {
+        var descriptor = FetchDescriptor<LoggedExerciseEntity>(
+            predicate: #Predicate { $0.workoutSession?.programID == programID }
+        )
+        descriptor.relationshipKeyPathsForPrefetching = [\.workoutSession]
+
+        var latestByName = [String: (date: Date, flagged: Bool)]()
+
+        let context = ModelContext(container)
+        try context.enumerate(descriptor) { exercise in
+            guard let date = exercise.workoutSession?.date else {
+                return
+            }
+
+            let name = exercise.exerciseName
+            if let latest = latestByName[name],
+               (date < latest.date)
+                   || ((date == latest.date)
+                           && latest.flagged) {
+                return
+            }
+            latestByName[name] = (date, exercise.increaseNextTime)
+        }
+
+        return Set(latestByName.filter { $0.value.flagged }.keys)
+    }
 
     func fetchMostRecentSession(forProgramWithID programID: UUID) throws -> WorkoutSession? {
         let context = ModelContext(container)

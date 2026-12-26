@@ -37,7 +37,7 @@ final class ActiveWorkoutViewModel {
     }
     /// Set to `true` once the session has been saved, telling the view it should dismiss itself.
     private(set) var didSave = false
-    /// The names of exercises flagged for a working max increase in the most recent session.
+    /// The names of exercises flagged for a working max increase the last time each was logged in this program.
     private(set) var flaggedExerciseNames = Set<String>()
     /// The error from the most recently failed load or save, if any.
     private(set) var presentedError: Error?
@@ -58,7 +58,7 @@ final class ActiveWorkoutViewModel {
     /// Creates an active workout view model.
     /// - Parameters:
     ///   - program: The program being worked out against.
-    ///   - workoutSessionService: The service used to fetch the most recent session and persist this one.
+    ///   - workoutSessionService: The service used to fetch workout history and persist this session.
     init(program: Program, workoutSessionService: WorkoutSessionService) {
         self.program = program
         self.workoutSessionService = workoutSessionService
@@ -66,25 +66,22 @@ final class ActiveWorkoutViewModel {
 
     // MARK: - Methods
 
-    /// Handles this view appearing: loads the most recently logged session, then seeds today's session from the next day template in the program's
-    /// cycle.
+    /// Loads exercise reminders and uses the program's most recent session to seed the next day in the cycle.
     func handleAppear() async {
         guard !shouldDismiss,
               let sortedDayTemplates else {
             return
         }
         do {
-            let mostRecentSession = try await workoutSessionService.fetchMostRecentSession(forProgramWithID: program.id)
+            async let fetchedSession = workoutSessionService.fetchMostRecentSession(forProgramWithID: program.id)
+            async let fetchedNames = workoutSessionService.fetchFlaggedExerciseNames(forProgramWithID: program.id)
+            let (mostRecentSession, names) = try await (fetchedSession, fetchedNames)
+
             guard !shouldDismiss else {
                 return
             }
 
-            flaggedExerciseNames = Set(
-                (mostRecentSession?.loggedExercises ?? [])
-                    .filter(\.increaseNextTime)
-                    .map(\.exerciseName)
-            )
-
+            flaggedExerciseNames = names
             session = makeSession(dayTemplate: nextDayTemplate(in: sortedDayTemplates, after: mostRecentSession))
         } catch {
             if !shouldDismiss {

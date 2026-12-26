@@ -10,6 +10,97 @@ struct WorkoutSessionPersistenceServiceTests {
     // MARK: - Methods
 
     @Test
+    func fetchFlaggedExerciseNames_emptyHistory_returnsNoNames() async throws {
+        let service = try makeService()
+        let names = try await service.fetchFlaggedExerciseNames(forProgramWithID: UUID())
+
+        #expect(names.isEmpty, "A program without workout history has no reminders.")
+    }
+
+    @Test
+    func fetchFlaggedExerciseNames_interveningDay_preservesFlagsByExactName() async throws {
+        let service = try makeService()
+
+        let push = makeSession(date: Date(timeIntervalSinceReferenceDate: .zero))
+        try await service.save(push)
+
+        let pull = WorkoutSession(
+            programID: push.programID,
+            date: Date(timeIntervalSinceReferenceDate: 1_000),
+            dayName: "Pull",
+            dayPosition: 1,
+            loggedExercises: [
+                LoggedExercise(exerciseName: "Row", position: 0, increaseNextTime: true),
+                LoggedExercise(exerciseName: "bench press", position: 1)
+            ]
+        )
+        try await service.save(pull)
+
+        let names = try await service.fetchFlaggedExerciseNames(forProgramWithID: push.programID)
+        #expect(
+            names == [
+                "Bench Press",
+                "Row"
+            ],
+            "Pull adds its own reminder without clearing Push's differently capitalized exercise."
+        )
+    }
+
+    @Test
+    func fetchFlaggedExerciseNames_newerUnflaggedExercise_clearsEarlierReminder() async throws {
+        let service = try makeService()
+
+        let older = makeSession(date: Date(timeIntervalSinceReferenceDate: .zero))
+        var newer = makeSession(programID: older.programID, date: Date(timeIntervalSinceReferenceDate: 1_000))
+        newer.loggedExercises[0].increaseNextTime = false
+        newer.loggedExercises[1].increaseNextTime = true
+
+        try await service.save(newer)
+
+        try await service.save(older)
+
+        let names = try await service.fetchFlaggedExerciseNames(forProgramWithID: older.programID)
+        #expect(names == ["Overhead Press"], "The latest workout date determines each flag regardless of save order.")
+    }
+
+    @Test
+    func fetchFlaggedExerciseNames_otherProgramOnDisk_ignoresItsFlags() async throws {
+        let container = try makeContainer(storeURL: makeStoreURL())
+        let service = WorkoutSessionPersistenceService(modelContainer: container)
+
+        let session = makeSession(date: Date(timeIntervalSinceReferenceDate: .zero))
+        try await service.save(session)
+
+        var other = makeSession(date: Date(timeIntervalSinceReferenceDate: 1_000))
+        other.loggedExercises[0].increaseNextTime = false
+        other.loggedExercises[1].increaseNextTime = true
+
+        try await service.save(other)
+
+        let names = try await service.fetchFlaggedExerciseNames(forProgramWithID: session.programID)
+        #expect(names == ["Bench Press"], "Another program's newer workout cannot add or clear reminders.")
+    }
+
+    @Test(
+        arguments: [
+            false,
+            true
+        ]
+    )
+    func fetchFlaggedExerciseNames_duplicateName_keepsEitherFlag(firstFlagged: Bool) async throws {
+        var session = makeSession()
+        session.loggedExercises[0].increaseNextTime = firstFlagged
+        session.loggedExercises[1].exerciseName = "Bench Press"
+        session.loggedExercises[1].increaseNextTime = !firstFlagged
+
+        let service = try makeService()
+        try await service.save(session)
+
+        let names = try await service.fetchFlaggedExerciseNames(forProgramWithID: session.programID)
+        #expect(names == ["Bench Press"], "Either occurrence in the latest workout can flag the exercise.")
+    }
+
+    @Test
     func fetchMostRecentSession_returnsNil_initially() async throws {
         let service = try makeService()
         let session = try await service.fetchMostRecentSession(forProgramWithID: UUID())

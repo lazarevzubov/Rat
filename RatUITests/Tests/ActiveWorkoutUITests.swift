@@ -44,11 +44,22 @@ final class ActiveWorkoutUITests: XCTestCase {
 
         app.buttons["Start Workout"].tap()
         XCTAssertTrue(app.navigationBars["Push"].waitForExistence(timeout: 5.0), "The day cycles back around to Push.")
+
+        let reminder = increaseTodayReminder(in: app)
         XCTAssertTrue(
-            increaseNextTimeReminder(in: app).waitForExistence(timeout: 5.0),
-            "The flagged exercise shows its reminder in the next session."
+            reminder.waitForExistence(timeout: 5.0), "The flagged exercise shows its reminder in the next session."
+        )
+        XCTAssertLessThan(
+            reminder.frame.maxY, app.staticTexts["Working"].frame.minY, "The reminder appears above the first set."
         )
         XCTAssertEqual(toggle.value as? String, "0", "The next workout starts with a fresh reminder switch.")
+
+        app.textFields["Weight"].tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "The keyboard is visible before tapping the reminder.")
+
+        reminder.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5.0), "Tapping the reminder dismisses the keyboard.")
+        XCTAssertEqual(toggle.value as? String, "0", "Tapping today's reminder leaves the switch for next time off.")
     }
 
     func testExerciseWithTwoSets_showsOneReminderSwitch() {
@@ -177,7 +188,7 @@ final class ActiveWorkoutUITests: XCTestCase {
             toggle.value as? String, "0", "The discarded reminder does not carry into the fresh workout."
         )
         XCTAssertFalse(
-            increaseNextTimeReminder(in: app).exists, "Discarding does not save a reminder into history."
+            increaseTodayReminder(in: app).exists, "Discarding does not save a reminder into history."
         )
     }
 
@@ -297,11 +308,8 @@ final class ActiveWorkoutUITests: XCTestCase {
 
     // MARK: Private methods
 
-    private func increaseNextTimeReminder(in app: XCUIApplication) -> XCUIElement {
-        app
-            .staticTexts
-            .matching(NSPredicate(format: "label == %@ OR label == %@", "Increase next time", "INCREASE NEXT TIME"))
-            .element
+    private func increaseTodayReminder(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts["Increase today – flagged last time"]
     }
 
     private func addProgram(in app: XCUIApplication, named name: String, setCount: Int = 1) {

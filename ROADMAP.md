@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 22, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 26, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -18,8 +18,10 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 - `WorkoutSession` → `LoggedExercise` → `LoggedSet` snapshots the workout separately from templates, so later
   program edits do not rewrite history.
 - Each logged exercise has one “Increase Next Time” switch for its working max. It starts off in every new workout and
-  never changes weights automatically. The header reads reminders by name from the program's most recent workout only.
-  Upgrading from per-set reminders clears those flags and preserves programs and history.
+  never changes weights automatically. A tinted “Increase today – flagged last time” row appears above the sets when any
+  occurrence of that exact exercise name was flagged in the last workout that included it in this program. Other days
+  leave the reminder intact. Logging the exercise again with its switch off clears it. Upgrading from per-set reminders
+  clears those flags and preserves programs and history.
 - The active workout is one scrollable list grouped by exercise. Currently Save records all seeded sets, and
   workout edits affect the session only; completion tracking and program writeback remain unfinished.
 - Save accepts one in-flight session snapshot, disables editing, and shows “Saving…”. Repeated saves through the shared
@@ -58,7 +60,7 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q4–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
+**Q5–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
 order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
 decisions need approval. Saving only completed sets remains settled.
 
@@ -66,8 +68,7 @@ decisions need approval. Saving only completed sets remains settled.
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q4 | Product task 2 — Reliable reminders across program days | Small–medium | Intervening days hide exercise reminders. The display choice is pending. |
-| Q5 | Product task 3 — Save only completed sets | Medium | Completion state, omitted exercises, and reminder rules need a coordinated plan after task 2. |
+| Q5 | Product task 3 — Save only completed sets | Medium | Completion state, omitted exercises, and reminder rules need a coordinated plan. |
 | Q6 | Product task 5 — Workout edits updating program defaults | Large | Coordinate program writes with completion tracking and a working-max policy while preserving autosave and discard behavior. |
 
 ### Lower current user impact, easier improvements
@@ -113,23 +114,7 @@ in-memory store. If migration fails, preserve the store and revise the strategy 
 
 ## Product task details (stable IDs)
 
-Execution order comes from Q4–Q17 above. Resolve each plan's outstanding decisions before implementation.
-
-### 2. Reliable, visible reminders
-
-Current defect: the VM reads one latest session for the whole program, so intervening Pull/Legs days hide a flag
-from the previous Push day. The current caption is also easy to miss.
-
-Use a separate branch for this task. The proposed name is `bugfix/increase-next-time-banner`. Add a service query
-returning each exercise name's newest logged occurrence within the program, across all days. Keep the existing
-latest-session query for day cycling. Prefer querying logged exercises and choosing the newest per name; walking
-sessions newest-first is the fallback if the SwiftData relationship predicate is unsuitable.
-
-**Decision needed:** the proposed reminder is a tinted first row in the exercise section, with an arrow icon and
-“Increase today – flagged last time”. A larger header caption is a smaller alternative, but remains in the header.
-
-Cover the multi-day regression, newer unflagged occurrences clearing a reminder, program isolation, empty history,
-and visible UI text. Verify with the affected service/VM/UI tests and a Release device build.
+Execution order comes from Q5–Q17 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 3. Mark sets done
 

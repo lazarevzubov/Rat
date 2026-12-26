@@ -237,7 +237,7 @@ struct ActiveWorkoutViewModelTests {
     }
 
     @Test
-    func handleAppear_priorSessionFlaggedExercise_recordsFlaggedExerciseName() async {
+    func handleAppear_interveningPullDay_keepsBenchPressReminder() async {
         let exercise = ExerciseTemplate(
             name: "Bench Press",
             position: 0,
@@ -245,22 +245,23 @@ struct ActiveWorkoutViewModelTests {
             setTemplates: [SetTemplate(kind: .working, targetReps: 5, position: 0, percentOfMax: 80)]
         )
         let program = Program(
-            name: "Push Pull Legs",
-            dayTemplates: [DayTemplate(name: "Push", position: 0, exerciseTemplates: [exercise])]
+            name: "Push Pull",
+            dayTemplates: [
+                DayTemplate(name: "Push", position: 0, exerciseTemplates: [exercise]),
+                DayTemplate(name: "Pull", position: 1)
+            ]
         )
 
         let service = WorkoutSessionStubService()
+        await service.setFlaggedExerciseNames(.success(["Bench Press"]), forProgramWithID: program.id)
         await service.setSessions(
             [
                 WorkoutSession(
                     programID: program.id,
                     date: .now,
-                    dayName: "Push",
-                    dayPosition: 0,
-                    loggedExercises: [
-                        LoggedExercise(exerciseName: "Bench Press", position: 0, increaseNextTime: true),
-                        LoggedExercise(exerciseName: "Overhead Press", position: 1)
-                    ]
+                    dayName: "Pull",
+                    dayPosition: 1,
+                    loggedExercises: [LoggedExercise(exerciseName: "Row", position: 0)]
                 )
             ]
         )
@@ -270,13 +271,31 @@ struct ActiveWorkoutViewModelTests {
 
         let seededExercise = viewModel.session?.loggedExercises.first
         #expect(
-            (viewModel.flaggedExerciseNames == ["Bench Press"])
+            (viewModel.session?.dayName == "Push")
+                && (viewModel.flaggedExerciseNames == ["Bench Press"])
                 && (seededExercise?.increaseNextTime == false)
                 && (seededExercise?.loggedSets.first?.weight == 80),
             """
-            Only the flagged exercise shows a reminder. Its new flag starts off and its suggested weight stays \
+            Push retains the Bench Press reminder after Pull. Its switch starts off and its suggested weight stays \
             unchanged.
             """
+        )
+    }
+
+    @Test
+    func handleAppear_reminderFetchFails_presentsErrorWithoutSeedingWorkout() async {
+        let program = makePushPullLegsProgram()
+
+        let service = WorkoutSessionStubService()
+        await service.setFlaggedExerciseNames(.failure(TestError()), forProgramWithID: program.id)
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
+        await viewModel.handleAppear()
+
+        #expect(
+            (viewModel.presentedError is TestError)
+                && (viewModel.session == nil),
+            "A failed reminder lookup presents the load error before the workout becomes editable."
         )
     }
 

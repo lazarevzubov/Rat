@@ -1,6 +1,6 @@
 # Rat — Current handoff
 
-Updated December 22, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
+Updated December 26, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
 single ordered backlog.
 
 ## Current checkpoint
@@ -9,7 +9,7 @@ single ordered backlog.
   `git status` before relying on this snapshot.
 - Numeric fields expose native editable accessibility elements with labels and values, including the suggested weight
   for percentages. Preserve the verified VoiceOver and keyboard behavior when changing these fields.
-- `ROADMAP.md` describes current behavior and ranks remaining work at Q4–Q17. New implementation plans and pending
+- `ROADMAP.md` describes current behavior and ranks remaining work at Q5–Q17. New implementation plans and pending
   product decisions need approval.
 - New workout sessions retain the day template's UUID. Deleted days use the recorded position modulo the current day
   count, and older sessions without a UUID use position-based cycling.
@@ -23,9 +23,9 @@ single ordered backlog.
 The active PR unit-test ruleset on `main` requires pull requests to pass the up-to-date `Unit tests` check from GitHub
 Actions. It has no bypass actors and requires no review approvals.
 
-Review Q4 in `ROADMAP.md` and choose how to display reminders across program days. Each logged exercise has one manual
-“Increase Next Time” switch. The header still looks only at the program's most recent workout, so a Pull day can hide a
-reminder from Push. Saving only completed sets remains settled for the later completion task.
+Plan Q5 in `ROADMAP.md`. Saving only completed sets is settled. Decide how to display completion, how to expose it to
+accessibility tools, and what happens to reminders when an exercise has no saved sets. Reminders use the latest logged
+occurrence of each exact exercise name within the program, so omitting an exercise leaves its prior flag intact.
 
 D1, the ignored-navigation-tap device retest, can accompany relevant UI verification without blocking unrelated
 work. A confirmed navigation failure needs its own scope and impact/effort assessment.

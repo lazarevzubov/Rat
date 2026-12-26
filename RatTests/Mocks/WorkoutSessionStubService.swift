@@ -11,6 +11,7 @@ actor WorkoutSessionStubService: WorkoutSessionService {
     // MARK: Private methods
 
     private var fetchError: Error?
+    private var flaggedExerciseNames = [UUID: Result<Set<String>, Error>]()
     private var saveError: Error?
     private var sessions = [WorkoutSession]()
 
@@ -24,11 +25,19 @@ actor WorkoutSessionStubService: WorkoutSessionService {
         fetchError = error
     }
 
+    func setFlaggedExerciseNames(_ result: Result<Set<String>, Error>, forProgramWithID programID: UUID) {
+        flaggedExerciseNames[programID] = result
+    }
+
     func setSaveError(_ error: Error?) {
         saveError = error
     }
 
     // MARK: WorkoutSessionService protocol methods
+
+    nonisolated func fetchFlaggedExerciseNames(forProgramWithID programID: UUID) async throws -> Set<String> {
+        try await flaggedExerciseNames[programID]?.get() ?? []
+    }
 
     func fetchMostRecentSession(forProgramWithID programID: UUID) throws -> WorkoutSession? {
         if let fetchError {

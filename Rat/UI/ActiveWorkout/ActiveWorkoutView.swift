@@ -21,6 +21,9 @@ struct ActiveWorkoutView: View {
             if let sessionBinding {
                 ForEach(sessionBinding.loggedExercises) { $exercise in
                     Section {
+                        if viewModel.flaggedExerciseNames.contains(exercise.exerciseName) {
+                            increaseReminder
+                        }
                         ForEach($exercise.loggedSets) { $set in
                             LoggedSetRowView(set: $set, focusedField: $focusedField)
                         }
@@ -34,7 +37,7 @@ struct ActiveWorkoutView: View {
                             .simultaneousGesture(TapGesture().onEnded { focusedField = nil })
                             .onChange(of: exercise.increaseNextTime) { focusedField = nil }
                     } header: {
-                        exerciseHeader(name: exercise.exerciseName)
+                        Text(exercise.exerciseName)
                     }
                 }
             }
@@ -106,6 +109,20 @@ struct ActiveWorkoutView: View {
     }
     @FocusState
     private var focusedField: Field?
+    private var increaseReminder: some View {
+        Label {
+            Text("Increase today – flagged last time")
+        } icon: {
+            Image(systemName: "arrow.up.circle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+        }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowBackground(Color.orange.opacity(0.15))
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { focusedField = nil })
+    }
     private var sessionBinding: Binding<WorkoutSession>? { Binding($viewModel.session) }
     @State
     private var viewModel: ActiveWorkoutViewModel
@@ -116,21 +133,6 @@ struct ActiveWorkoutView: View {
     /// - Parameter viewModel: The view model owning the session being logged, its persistence calls, and what happens next.
     init(viewModel: ActiveWorkoutViewModel) {
         _viewModel = State(initialValue: viewModel)
-    }
-
-    // MARK: - Methods
-
-    // MARK: Private methods
-
-    private func exerciseHeader(name: String) -> some View {
-        VStack(alignment: .leading, spacing: 2.0) {
-            Text(name)
-            if viewModel.flaggedExerciseNames.contains(name) {
-                Label("Increase next time", systemImage: "arrow.up.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-        }
     }
 
 }

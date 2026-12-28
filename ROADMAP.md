@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 26, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 27, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -22,8 +22,13 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
   occurrence of that exact exercise name was flagged in the last workout that included it in this program. Other days
   leave the reminder intact. Logging the exercise again with its switch off clears it. Upgrading from per-set reminders
   clears those flags and preserves programs and history.
-- The active workout is one scrollable list grouped by exercise. Currently Save records all seeded sets, and
-  workout edits affect the session only; completion tracking and program writeback remain unfinished.
+- The active workout groups sets by exercise. Each set has a completion button with an accessible exercise name, set
+  number, kind, and state. Checked sets stay editable. Save requires at least one checked set and records only those
+  sets, preserving their original positions. Workout edits affect only the session.
+- “Increase Next Time” is enabled once the exercise has a checked set. Unchecking its last set disables the switch but
+  keeps the draft choice. Save omits exercises with no checked sets. Skipping every occurrence of a name preserves its
+  previous reminder.
+- A day with no sets stays next in the cycle. The workout explains how to return to the program editor to add sets.
 - Save accepts one in-flight session snapshot, disables editing, and shows “Saving…”. Repeated saves through the shared
   persistence actor replace the same session ID atomically; failure preserves history and allows retry. Serialization
   relies on that shared actor; there is no database uniqueness constraint across service instances.
@@ -60,37 +65,35 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q5–Q17 are proposed execution ranks.** Product task and review IDs are stable references; Q-ranks set the execution
-order. K2–K5 identify additional backlog items below. Remaining implementation plans and pending product
-decisions need approval. Saving only completed sets remains settled.
+**Q6–Q17 give the proposed order of work.** Product task and review IDs stay stable. K2–K5 identify additional backlog
+items below. Remaining implementation plans and pending product decisions need approval.
 
 ### High impact, more complex or dependency-bound work
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q5 | Product task 3 — Save only completed sets | Medium | Completion state, omitted exercises, and reminder rules need a coordinated plan. |
-| Q6 | Product task 5 — Workout edits updating program defaults | Large | Coordinate program writes with completion tracking and a working-max policy while preserving autosave and discard behavior. |
+| Q6 | Product task 5 — Update program defaults from workouts | Large | Resolve working max, autosave, and discard. |
 
 ### Lower current user impact, easier improvements
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
 | Q7 | R10 — Refresh autocomplete within an open editor | Small | Removes repeated typing; manual entry already works. |
-| Q8 | K2 — Correct toolbar labels and empty-program Start Workout | Small | Clearer affordances without changing a core workflow. |
-| Q9 | R7/R8/R12 and K3 — Test reliability and organization | Small tasks | Correct navigation selectors, saved-hierarchy and deletion assertions, and screen-test placement. |
-| Q10 | R11 — Release version metadata and app icon | Small, choices pending | Limited everyday-use benefit, but mandatory before distribution; promote if a release becomes the next milestone. |
-| Q11 | R14 — Share the production schema definition | Small | Reduces maintenance drift; not a functional or migration prerequisite. |
-| Q12 | R13 — Domain ownership and API contracts | Small | Narrow access-control, organization, and documentation cleanup. |
-| Q13 | R16 — Remove redundant guards around previews | Small | Simplifies preview declarations without an intended runtime behavior change. |
-| Q14 | R15 — Simplify bindings/helpers and correct the section heading | Small | Internal clarity with limited direct user benefit; preserve numeric accessibility and focus behavior. |
+| Q8 | K2 — Toolbar labels and Start Workout | Small | Clarify actions and hide Start Workout for empty programs. |
+| Q9 | R7/R8/R12 and K3 — UI tests | Small tasks | Fix navigation, hierarchy and deletion checks, and test placement. |
+| Q10 | R11 — Release versions and app icon | Small, choices pending | Required before distribution. |
+| Q11 | R14 — Share the production schema | Small | Keep schema lists in sync across app, previews, and tests. |
+| Q12 | R13 — Domain ownership and API contracts | Small | Clarify access control, organization, and documentation. |
+| Q13 | R16 — Remove redundant preview guards | Small | Simplify declarations while preserving runtime behavior. |
+| Q14 | R15 — Simplify bindings and helpers, fix heading | Small | Preserve numeric accessibility and focus. |
 
 ### Lower current user impact, more complex work
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q15 | K4 — Program cloning | Medium, scope pending | Convenience feature requiring copy/identity semantics and a new flow; prioritize reliable existing workflows first. |
-| Q16 | K5 — Keyboard dismissal on headers/navigation titles | Medium, uncertain | Remaining convenience gap with known SwiftUI gesture constraints and potentially expensive device verification. |
-| Q17 | Post-v1 statistics, charts, and workout dates/frequency | Large, deferred | Broad optional scope without an approved design; remains deferred until after v1. |
+| Q15 | K4 — Program cloning | Medium, scope pending | Define the copy flow and assign new IDs throughout the copy. |
+| Q16 | K5 — Dismiss keyboard on headers and titles | Medium, uncertain | Check SwiftUI gestures on a device. |
+| Q17 | Post-v1 statistics, charts, workout dates and frequency | Large, deferred | Design still needs approval. |
 
 ### Verification preparation and dependencies
 
@@ -114,18 +117,7 @@ in-memory store. If migration fails, preserve the store and revise the strategy 
 
 ## Product task details (stable IDs)
 
-Execution order comes from Q5–Q17 above. Resolve each plan's outstanding decisions before implementation.
-
-### 3. Mark sets done
-
-The user chose **save only the sets marked done**. This choice is settled; do not ask it again.
-Proposed branch: `feature/mark-sets-done`.
-The draft uses a leading checkmark per set, completion state in the VM, Save disabled until at least one set is
-complete, and omission of exercises with no completed sets from saved history.
-
-Before implementation, finish the plan: decide what happens to an exercise reminder when none of its sets are
-saved, how completed rows look, and accessible control labels/state. Cover the saved subset, empty-save guard,
-omitted exercises, and interaction with exercise-level reminders using the affected unit and UI tests.
+Execution order comes from Q6–Q17 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 5. Workout edits updating program defaults
 

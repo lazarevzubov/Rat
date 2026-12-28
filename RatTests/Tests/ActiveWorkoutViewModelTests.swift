@@ -24,16 +24,35 @@ struct ActiveWorkoutViewModelTests {
     }
 
     @Test
-    func handleAppear_sessionLoaded_enablesEditingAndSaving() async {
+    func handleAppear_emptyDay_disablesSaving() async {
         let program = Program(name: "Push Pull Legs", dayTemplates: [DayTemplate(name: "Push", position: 0)])
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
 
         await viewModel.handleAppear()
 
         #expect(
-            !viewModel.editingDisabled
+            viewModel.dayHasNoSets
+                && viewModel.saveButtonDisabled
+                && !viewModel.cancelButtonDisabled,
+            "A day without sets can be canceled but cannot be saved to advance the cycle."
+        )
+    }
+
+    @Test
+    func handleAppear_workoutAlreadyStarted_preservesCompletionAndEdits() async {
+        let viewModel = ActiveWorkoutViewModel(
+            program: makePushPullLegsProgram(), workoutSessionService: WorkoutSessionStubService()
+        )
+        await viewModel.handleAppear()
+
+        addCompletedSet(to: viewModel)
+        viewModel.session?.loggedExercises[0].loggedSets[0].weight = 85
+
+        await viewModel.handleAppear()
+        #expect(
+            (viewModel.session?.loggedExercises.first?.loggedSets.first?.weight == 85)
                 && !viewModel.saveButtonDisabled,
-            "A loaded session can be edited and saved."
+            "Returning to an active workout keeps the edited set checked."
         )
     }
 
@@ -71,6 +90,7 @@ struct ActiveWorkoutViewModelTests {
         let firstWorkout = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
 
         await firstWorkout.handleAppear()
+        addCompletedSet(to: firstWorkout)
         firstWorkout.handleSaveButtonTap()
         await waitFor { firstWorkout.didSave }
 
@@ -405,6 +425,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleCancelButtonTap()
         viewModel.handleDiscardWorkoutButtonTap()
@@ -444,6 +465,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleCancelButtonTap()
         viewModel.handleDiscardWorkoutButtonTap()
@@ -467,6 +489,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         viewModel.handleCancelButtonTap()
@@ -491,6 +514,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         let sessionID = viewModel.session?.id
 
@@ -525,17 +549,78 @@ struct ActiveWorkoutViewModelTests {
     }
 
     @Test
-    func handleSaveButtonTap_succeeds_persistsSession() async {
-        let program = Program(name: "Push Pull Legs", dayTemplates: [DayTemplate(name: "Push", position: 0)])
-        let service = WorkoutSessionStubService()
-
-        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
-
+    func handleSaveButtonTap_lastSetUnchecked_doesNotStartSaving() async {
+        let viewModel = ActiveWorkoutViewModel(
+            program: makePushPullLegsProgram(), workoutSessionService: WorkoutSessionStubService()
+        )
         await viewModel.handleAppear()
-        viewModel.handleSaveButtonTap()
 
-        await waitFor { await !service.savedSessions.isEmpty }
-        #expect(await service.savedSessions.map(\.id) == [viewModel.session?.id], "The session is persisted.")
+        let set = LoggedSet(kind: .working, weight: 80, reps: 5, position: 0)
+        viewModel.session?.loggedExercises = [
+            LoggedExercise(exerciseName: "Bench Press", position: 0, loggedSets: [set])
+        ]
+
+
+        viewModel.handleCompletionButtonTap(for: set)
+        viewModel.handleCompletionButtonTap(for: set)
+
+        viewModel.handleSaveButtonTap()
+        #expect(
+            viewModel.saveButtonDisabled
+                && !viewModel.saving
+                && !viewModel.editingDisabled,
+            "Unchecking the last set blocks Save and leaves the workout editable."
+        )
+    }
+
+    @Test
+    func handleSaveButtonTap_someSetsCompleted_savesOnlyCheckedSetsAndTheirExercises() async {
+        let service = WorkoutSessionStubService()
+        let viewModel = ActiveWorkoutViewModel(program: makePushPullLegsProgram(), workoutSessionService: service)
+        await viewModel.handleAppear()
+
+        let skipped = LoggedSet(kind: .working, weight: 40, reps: 8, position: 0)
+
+        let warmUp = LoggedSet(kind: .warmUp, weight: 20, reps: 10, position: 0)
+        let working = LoggedSet(kind: .working, weight: 80, reps: 5, position: 1)
+        let benchPress = LoggedExercise(
+            exerciseName: "Bench Press",
+            position: 1,
+            loggedSets: [
+                warmUp,
+                working
+            ]
+        )
+
+        viewModel.session?.loggedExercises = [
+            LoggedExercise(exerciseName: "Overhead Press", position: 0, loggedSets: [skipped], increaseNextTime: true),
+            benchPress
+        ]
+
+        viewModel.handleCompletionButtonTap(for: working)
+
+        viewModel.session?.loggedExercises[1].increaseNextTime = true
+        viewModel.session?.loggedExercises[1].loggedSets[1].weight = 85
+        viewModel.session?.loggedExercises[1].loggedSets[1].reps = 6
+
+        viewModel.handleSaveButtonTap()
+        await waitFor { viewModel.didSave }
+
+        let saved = await service.savedSessions.first
+        let exercise = saved?.loggedExercises.first
+        let set = exercise?.loggedSets.first
+
+        #expect(
+            (saved?.id == viewModel.session?.id)
+                && (saved?.loggedExercises.map(\.id) == [benchPress.id])
+                && (exercise?.position == 1)
+                && (exercise?.increaseNextTime == true)
+                && (exercise?.loggedSets.map(\.id) == [working.id])
+                && (set?.position == 1)
+                && (set?.weight == 85)
+                && (set?.reps == 6),
+            "The saved subset retains its IDs, positions, reminder, and edits made after checking the set."
+        )
     }
 
     @Test
@@ -544,6 +629,7 @@ struct ActiveWorkoutViewModelTests {
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
 
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
         viewModel.handleSaveButtonTap()
 
         await waitFor { viewModel.didSave }
@@ -579,6 +665,7 @@ struct ActiveWorkoutViewModelTests {
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
 
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
         viewModel.handleSaveButtonTap()
 
         #expect(
@@ -596,6 +683,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         viewModel.handleSaveButtonTap()
@@ -614,6 +702,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         let sessionID = viewModel.session?.id
 
@@ -633,6 +722,7 @@ struct ActiveWorkoutViewModelTests {
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
 
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
         viewModel.handleSaveButtonTap()
 
         await waitFor { viewModel.didSave }
@@ -651,6 +741,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         await waitFor { viewModel.didSave }
@@ -672,6 +763,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         await waitFor { viewModel.presentedError != nil }
@@ -688,6 +780,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         await waitFor { viewModel.presentedError != nil }
@@ -704,6 +797,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         await waitFor { viewModel.presentedError != nil }
@@ -718,7 +812,7 @@ struct ActiveWorkoutViewModelTests {
     }
 
     @Test
-    func handleSaveButtonTap_retryAfterFailure_savesSuccessfully() async {
+    func handleSaveButtonTap_retryAfterFailure_includesNewlyCompletedSet() async {
         let program = Program(name: "Push Pull Legs", dayTemplates: [DayTemplate(name: "Push", position: 0)])
 
         let service = WorkoutSessionStubService()
@@ -727,19 +821,29 @@ struct ActiveWorkoutViewModelTests {
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
 
+        addCompletedSet(to: viewModel)
+
+        let extraSet = LoggedSet(kind: .working, weight: 75, reps: 6, position: 1)
+        viewModel.session?.loggedExercises[0].loggedSets.append(extraSet)
+
+        let expectedIDs = viewModel.session?.loggedExercises.first?.loggedSets.map(\.id)
+
         viewModel.handleSaveButtonTap()
         await waitFor { viewModel.presentedError != nil }
 
         let didFail = viewModel.presentedError is TestError
 
         await service.setSaveError(nil)
+        viewModel.handleCompletionButtonTap(for: extraSet)
         viewModel.handleSaveButtonTap()
 
         await waitFor { viewModel.didSave }
+        let saved = await service.savedSessions.first
         #expect(
             didFail
-                && viewModel.didSave,
-            "A failed save can be retried successfully."
+                && viewModel.didSave
+                && (saved?.loggedExercises.first?.loggedSets.map(\.id) == expectedIDs),
+            "A failed save preserves both checked and unchecked sets so the retry can include both."
         )
     }
 
@@ -752,6 +856,7 @@ struct ActiveWorkoutViewModelTests {
 
         let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
         await viewModel.handleAppear()
+        addCompletedSet(to: viewModel)
 
         viewModel.handleSaveButtonTap()
         await waitFor { viewModel.presentedError != nil }
@@ -769,6 +874,15 @@ struct ActiveWorkoutViewModelTests {
     }
 
     // MARK: Private methods
+
+    private func addCompletedSet(to viewModel: ActiveWorkoutViewModel) {
+        let set = LoggedSet(kind: .working, weight: 80, reps: 5, position: 0)
+
+        viewModel.session?.loggedExercises.append(
+            LoggedExercise(exerciseName: "Bench Press", position: 0, loggedSets: [set])
+        )
+        viewModel.handleCompletionButtonTap(for: set)
+    }
 
     private func makePushPullLegsProgram() -> Program {
         Program(

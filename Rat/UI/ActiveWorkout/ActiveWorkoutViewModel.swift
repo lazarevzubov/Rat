@@ -12,6 +12,10 @@ final class ActiveWorkoutViewModel {
         saving
             || shouldDismiss
     }
+    /// Whether the current day has no sets to log.
+    var dayHasNoSets: Bool {
+        session?.loggedExercises.allSatisfy { $0.loggedSets.isEmpty } ?? false
+    }
     /// Whether the workout's editing controls are disabled.
     var editingDisabled: Bool {
         saving
@@ -25,8 +29,11 @@ final class ActiveWorkoutViewModel {
     }
     /// Whether the Save button is disabled.
     var saveButtonDisabled: Bool {
-        (session == nil)
-            || editingDisabled
+        guard let session else {
+            return true
+        }
+        return editingDisabled
+            || !session.loggedExercises.contains(where: hasCompletedSets(in:))
     }
     /// The session being logged today.
     var session: WorkoutSession?
@@ -35,6 +42,8 @@ final class ActiveWorkoutViewModel {
         didSave
             || didDiscard
     }
+    /// The IDs of sets marked complete in the current workout.
+    private(set) var completedSetIDs = Set<LoggedSet.ID>()
     /// Set to `true` once the session has been saved, telling the view it should dismiss itself.
     private(set) var didSave = false
     /// The names of exercises flagged for a working max increase the last time each was logged in this program.
@@ -69,6 +78,7 @@ final class ActiveWorkoutViewModel {
     /// Loads exercise reminders and uses the program's most recent session to seed the next day in the cycle.
     func handleAppear() async {
         guard !shouldDismiss,
+              session == nil,
               let sortedDayTemplates else {
             return
         }
@@ -77,14 +87,16 @@ final class ActiveWorkoutViewModel {
             async let fetchedNames = workoutSessionService.fetchFlaggedExerciseNames(forProgramWithID: program.id)
             let (mostRecentSession, names) = try await (fetchedSession, fetchedNames)
 
-            guard !shouldDismiss else {
+            guard !shouldDismiss,
+                  session == nil else {
                 return
             }
 
             flaggedExerciseNames = names
             session = makeSession(dayTemplate: nextDayTemplate(in: sortedDayTemplates, after: mostRecentSession))
         } catch {
-            if !shouldDismiss {
+            if !shouldDismiss,
+               session == nil {
                 presentedError = error
             }
         }
@@ -93,6 +105,26 @@ final class ActiveWorkoutViewModel {
     /// Dismisses the current error, if any.
     func dismissPresentedError() {
         presentedError = nil
+    }
+
+    /// Checks whether an exercise will be included when the workout is saved.
+    /// - Parameter exercise: The exercise to check.
+    /// - Returns: `true` if at least one of its sets is marked complete.
+    func hasCompletedSets(in exercise: LoggedExercise) -> Bool {
+        exercise.loggedSets.contains { completedSetIDs.contains($0.id) }
+    }
+
+    /// Marks a set complete or undoes its completion without changing its weight or reps.
+    /// - Parameter set: The set whose completion button was tapped.
+    func handleCompletionButtonTap(for set: LoggedSet) {
+        guard !editingDisabled else {
+            return
+        }
+        if completedSetIDs.contains(set.id) {
+            completedSetIDs.remove(set.id)
+        } else {
+            completedSetIDs.insert(set.id)
+        }
     }
 
     /// Handles a tap on Cancel, asking for confirmation when a workout has been seeded.
@@ -123,11 +155,20 @@ final class ActiveWorkoutViewModel {
         didDiscard = true
     }
 
-    /// Handles a tap on the Save button.
+    /// Saves a snapshot of the completed sets, leaving the full workout available if the save fails.
     func handleSaveButtonTap() {
-        guard let session,
+        guard var session,
               !saveButtonDisabled else {
             return
+        }
+
+        session.loggedExercises = session.loggedExercises.compactMap { exercise in
+            var exercise = exercise
+            exercise.loggedSets = exercise.loggedSets.filter { completedSetIDs.contains($0.id) }
+
+            return exercise.loggedSets.isEmpty
+                ? nil
+                : exercise
         }
 
         saving = true

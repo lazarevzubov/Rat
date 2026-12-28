@@ -3,8 +3,7 @@ import SwiftUI
 /// Logs a workout session: shows today's exercises and sets, grouped by exercise, and saves the result.
 struct ActiveWorkoutView: View {
 
-    /// The fields that can be focused within this screen, one per set row, so all of them can share a single source of truth for "what's currently focused"
-    /// and be dismissed together.
+    /// The fields that share keyboard focus across the workout's set rows.
     enum Field: Hashable {
 
         /// A specific set's weight field, identified by that set's stable ID.
@@ -19,20 +18,29 @@ struct ActiveWorkoutView: View {
     var body: some View {
         Form {
             if let sessionBinding {
+                if viewModel.dayHasNoSets {
+                    Text("This day has no sets. Cancel this workout and add sets in the program editor.")
+                }
                 ForEach(sessionBinding.loggedExercises) { $exercise in
+                    let name = exercise.exerciseName.isEmpty
+                        ? "Untitled Exercise"
+                        : exercise.exerciseName
                     Section {
                         if viewModel.flaggedExerciseNames.contains(exercise.exerciseName) {
                             increaseReminder
                         }
                         ForEach($exercise.loggedSets) { $set in
-                            LoggedSetRowView(set: $set, focusedField: $focusedField)
+                            LoggedSetRowView(
+                                set: $set,
+                                exerciseName: name,
+                                completed: viewModel.completedSetIDs.contains(set.id),
+                                focusedField: $focusedField
+                            ) { viewModel.handleCompletionButtonTap(for: set) }
                         }
 
-                        let name = exercise.exerciseName.isEmpty
-                            ? "Untitled Exercise"
-                            : exercise.exerciseName
                         Toggle("Increase Next Time", isOn: $exercise.increaseNextTime)
                             .accessibilityLabel("Increase Next Time for \(name)")
+                            .disabled(!viewModel.hasCompletedSets(in: exercise))
                             .contentShape(Rectangle())
                             .simultaneousGesture(TapGesture().onEnded { focusedField = nil })
                             .onChange(of: exercise.increaseNextTime) { focusedField = nil }
@@ -130,7 +138,7 @@ struct ActiveWorkoutView: View {
     // MARK: - Initialization
 
     /// Creates an active workout view.
-    /// - Parameter viewModel: The view model owning the session being logged, its persistence calls, and what happens next.
+    /// - Parameter viewModel: The view model managing the workout, saving, and dismissal.
     init(viewModel: ActiveWorkoutViewModel) {
         _viewModel = State(initialValue: viewModel)
     }

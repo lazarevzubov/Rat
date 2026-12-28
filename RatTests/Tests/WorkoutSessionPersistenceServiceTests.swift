@@ -47,6 +47,52 @@ struct WorkoutSessionPersistenceServiceTests {
     }
 
     @Test
+    @MainActor
+    func fetchFlaggedExerciseNames_partiallyCompletedWorkout_preservesSkippedExerciseReminder() async throws {
+        let service = try makeService()
+
+        let previous = makeSession(date: Date(timeIntervalSinceReferenceDate: .zero))
+        try await service.save(previous)
+
+        var benchPress = ExerciseTemplate(name: "Bench Press", position: 0, max: 100)
+        benchPress.addSet()
+
+        var overheadPress = ExerciseTemplate(name: "Overhead Press", position: 1, max: 50)
+        overheadPress.addSet()
+
+        let day = DayTemplate(
+            name: "Push",
+            position: 0,
+            exerciseTemplates: [
+                benchPress,
+                overheadPress
+            ]
+        )
+        let program = Program(name: "Push", dayTemplates: [day], id: previous.programID)
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: service)
+        await viewModel.handleAppear()
+
+        if let index = viewModel.session?.loggedExercises.firstIndex(where: { $0.exerciseName == overheadPress.name }),
+           let set = viewModel.session?.loggedExercises[index].loggedSets.first {
+            viewModel.handleCompletionButtonTap(for: set)
+            viewModel.session?.loggedExercises[index].increaseNextTime = true
+        }
+        viewModel.handleSaveButtonTap()
+
+        await waitFor { viewModel.didSave }
+        let names = try await service.fetchFlaggedExerciseNames(forProgramWithID: program.id)
+
+        #expect(
+            names == [
+                "Bench Press",
+                "Overhead Press"
+            ],
+            "Only Overhead Press was completed, so its new flag joins the previous Bench Press reminder."
+        )
+    }
+
+    @Test
     func fetchFlaggedExerciseNames_newerUnflaggedExercise_clearsEarlierReminder() async throws {
         let service = try makeService()
 
@@ -242,7 +288,7 @@ struct WorkoutSessionPersistenceServiceTests {
         #expect(
             (fetched.map(makeSnapshot(session:)) == makeSnapshot(session: expected))
                 && (persistedIDs == identifiers(session: expected)),
-            "Replacement updates the complete graph, preserves retained IDs, removes old descendants, and sorts positions."
+            "Replacement preserves existing IDs, updates values, removes old descendants, and sorts by position."
         )
     }
 
@@ -335,7 +381,7 @@ struct WorkoutSessionPersistenceServiceTests {
                 && (preserved.map(makeSnapshot(session:)) == makeSnapshot(session: original))
                 && (retried.map(makeSnapshot(session:)) == makeSnapshot(session: replacement))
                 && (persistedIDs == identifiers(session: replacement)),
-            "A rejected on-disk write preserves history, and retrying with a writable store persists one replacement graph."
+            "A rejected write preserves history on disk. Retrying with a writable store saves one replacement graph."
         )
     }
 

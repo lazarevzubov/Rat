@@ -23,6 +23,10 @@ final class ActiveWorkoutUITests: XCTestCase {
 
         app.steppers["Reps: 10"].buttons["Increment"].tap()
 
+        let completion = completionButton(in: app)
+        XCTAssertEqual(completion.value as? String, "Not completed", "Changing reps leaves the set unchecked.")
+        completion.tap()
+
         let toggle = app.switches["Increase Next Time for Bench Press"]
         toggle.switches.element.tap()
 
@@ -53,6 +57,7 @@ final class ActiveWorkoutUITests: XCTestCase {
             reminder.frame.maxY, app.staticTexts["Working"].frame.minY, "The reminder appears above the first set."
         )
         XCTAssertEqual(toggle.value as? String, "0", "The next workout starts with a fresh reminder switch.")
+        XCTAssertEqual(completion.value as? String, "Not completed", "The next workout starts unchecked.")
 
         app.textFields["Weight"].tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "The keyboard is visible before tapping the reminder.")
@@ -62,7 +67,7 @@ final class ActiveWorkoutUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0", "Tapping today's reminder leaves the switch for next time off.")
     }
 
-    func testExerciseWithTwoSets_showsOneReminderSwitch() {
+    func testExerciseWithTwoSets_tracksCompletionSeparatelyAndSharesOneReminder() {
         let app = XCUIApplication.launchedForTesting()
         addProgram(in: app, named: "Push Pull Legs", setCount: 2)
 
@@ -76,6 +81,78 @@ final class ActiveWorkoutUITests: XCTestCase {
 
         XCTAssertEqual(reminders.count, 1, "Both sets share one exercise reminder.")
         XCTAssertEqual(reminders.element.label, "Increase Next Time for Bench Press", "The switch names its exercise.")
+
+        let first = completionButton(in: app)
+        let second = completionButton(in: app, setNumber: 2)
+        second.tap()
+
+        XCTAssertEqual(second.value as? String, "Completed", "The second set announces its completed state.")
+        XCTAssertEqual(first.value as? String, "Not completed", "The first set stays unchecked.")
+
+        first.tap()
+        second.tap()
+
+        XCTAssertEqual(first.value as? String, "Completed", "Unchecking the second set keeps the first checked.")
+        XCTAssertEqual(second.value as? String, "Not completed", "The second set can be unchecked.")
+        XCTAssertTrue(reminders.element.isEnabled, "One remaining completed set keeps the reminder enabled.")
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "One remaining completed set keeps Save enabled.")
+    }
+
+    func testTogglingCompletion_dismissesKeyboardAndPreservesReminderChoice() {
+        let app = XCUIApplication.launchedForTesting()
+        addProgram(in: app, named: "Push Pull Legs")
+
+        app.staticTexts["Push Pull Legs"].tap()
+        app.buttons["Start Workout"].tap()
+
+        let completion = completionButton(in: app)
+        XCTAssertTrue(completion.waitForExistence(timeout: 5.0), "The set has a named completion button.")
+
+        let save = app.buttons["Save"]
+        XCTAssertFalse(save.isEnabled, "Save requires a completed set.")
+
+        let toggle = app.switches["Increase Next Time for Bench Press"]
+        XCTAssertFalse(toggle.isEnabled, "The reminder requires a completed set for its exercise.")
+
+        app.textFields["Weight"].tap()
+        let keyboard = app.keyboards.element
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "The keyboard appears before tapping the reminder.")
+
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5.0), "The disabled reminder label dismisses the keyboard.")
+
+        app.textFields["Weight"].tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5.0), "The weight keyboard is visible before completion.")
+        completion.tap()
+
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5.0), "Checking the set dismisses the keyboard.")
+        XCTAssertTrue(save.isEnabled, "Checking a set enables Save.")
+        XCTAssertTrue(toggle.isEnabled, "Checking a set enables its exercise reminder.")
+
+        toggle.switches.element.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "The exercise is flagged for an increase.")
+        completion.tap()
+
+        XCTAssertFalse(save.isEnabled, "Unchecking the last set disables Save.")
+        XCTAssertFalse(toggle.isEnabled, "Unchecking the last set disables the reminder.")
+
+        completion.tap()
+        XCTAssertTrue(toggle.isEnabled, "Rechecking the set enables the reminder again.")
+        XCTAssertEqual(toggle.value as? String, "1", "Rechecking the set preserves the draft reminder.")
+    }
+
+    func testDayWithoutSets_explainsHowToAddSetsAndDisablesSave() {
+        let app = XCUIApplication.launchedForTesting()
+        addProgram(in: app, named: "Push Pull Legs", setCount: 0)
+
+        app.staticTexts["Push Pull Legs"].tap()
+        app.buttons["Start Workout"].tap()
+
+        let message = app.staticTexts["This day has no sets. Cancel this workout and add sets in the program editor."]
+        XCTAssertTrue(message.waitForExistence(timeout: 5.0), "The workout explains how to add sets.")
+
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "An empty workout cannot be saved.")
+        XCTAssertTrue(app.buttons["Cancel"].isEnabled, "Cancel is available to return to the program editor.")
     }
 
     func testSwipingUnchangedWorkout_keepsSheetPresented() {
@@ -104,6 +181,10 @@ final class ActiveWorkoutUITests: XCTestCase {
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
+
+        let completion = completionButton(in: app)
+        completion.tap()
+
         app.steppers["Reps: 10"].buttons["Increment"].tap()
 
         let toggle = app.switches["Increase Next Time for Bench Press"]
@@ -140,6 +221,7 @@ final class ActiveWorkoutUITests: XCTestCase {
             confirmationTitle.waitForNonExistence(timeout: 5.0), "Keeping the workout closes the confirmation."
         )
         XCTAssertTrue(app.navigationBars["Push"].exists, "Keeping the workout leaves its sheet presented.")
+        XCTAssertEqual(completion.value as? String, "Completed", "Keeping the workout preserves completion.")
         XCTAssertTrue(app.steppers["Reps: 11"].exists, "Keeping the workout preserves the edited reps.")
         XCTAssertEqual(toggle.value as? String, "1", "Keeping the workout preserves its reminder flag.")
         XCTAssertEqual(
@@ -157,6 +239,9 @@ final class ActiveWorkoutUITests: XCTestCase {
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
         app.steppers["Reps: 10"].buttons["Increment"].tap()
+
+        let completion = completionButton(in: app)
+        completion.tap()
 
         let toggle = app.switches["Increase Next Time for Bench Press"]
         toggle.switches.element.tap()
@@ -184,6 +269,7 @@ final class ActiveWorkoutUITests: XCTestCase {
             app.navigationBars["Push"].waitForExistence(timeout: 5.0), "A fresh workout starts from the program."
         )
         XCTAssertTrue(app.steppers["Reps: 10"].exists, "The fresh workout uses the program's original reps.")
+        XCTAssertEqual(completion.value as? String, "Not completed", "Discarding clears completion.")
         XCTAssertEqual(
             toggle.value as? String, "0", "The discarded reminder does not carry into the fresh workout."
         )
@@ -269,6 +355,7 @@ final class ActiveWorkoutUITests: XCTestCase {
 
         app.staticTexts["Push Pull Legs"].tap()
         app.buttons["Start Workout"].tap()
+        completionButton(in: app).tap()
         app.textFields["Weight"].tap()
 
         let keyboard = app.keyboards.element
@@ -307,6 +394,10 @@ final class ActiveWorkoutUITests: XCTestCase {
     }
 
     // MARK: Private methods
+
+    private func completionButton(in app: XCUIApplication, setNumber: Int = 1) -> XCUIElement {
+        app.buttons["Bench Press, working set \(setNumber)"]
+    }
 
     private func increaseTodayReminder(in app: XCUIApplication) -> XCUIElement {
         app.staticTexts["Increase today – flagged last time"]

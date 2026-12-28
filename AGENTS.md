@@ -11,10 +11,12 @@ information that still affects the next steps, stated as a current constraint.
 
 ## Working agreements
 
-- Plan non-trivial changes with realistic alternatives and tradeoffs; obtain approval before implementing a new
-  plan. Existing user approval remains valid; do not ask for it again. Split work into distinct tasks, each at most
-  500 changed lines, preferably 200–300. Include relevant verification, accessibility, localization, and telemetry
-  considerations in the scope; the app currently has no localization or telemetry.
+- Plan non-trivial changes with realistic alternatives and tradeoffs. Obtain approval before implementing a new plan.
+  Honor existing approvals. When asking a question with options, keep it open until the user answers.
+- Split work into tasks of at most 500 changed lines, preferably 200–300. If fitting a change into one PR would
+  compromise code quality or test coverage, split it across several PRs. Include verification, accessibility,
+  localization, and telemetry in the scope. The app currently has no localization or telemetry.
+- Limit lines to 120 characters in all file types. Wrap Markdown prose and doc comments close to that limit.
 - Use one `feature/<kebab-description>` or `bugfix/<kebab-description>` branch per distinct change, including local
   work. Leave the resulting diff unstaged for the user's review and edits.
 - Before requesting PR merge, finish all required code, configuration, documentation, and cleanup in that PR. Update
@@ -45,8 +47,8 @@ The project currently uses Swift 6 language mode and an iOS 18.0 deployment targ
   SwiftUI alternatives before changing approach.
 - Plain domain structs live in `Rat/BusinessLogic/Domain/`; SwiftData entities live in `Rat/Service/Models/`.
   Service implementations alone map between them. Views and view models use domain structs.
-- Persistence services are actors behind protocols, hold a `ModelContainer`, and create a fresh `ModelContext`
-  per call. Existing read-only `ProgramService` fetches are `nonisolated async`; independent async work runs concurrently.
+- Persistence services are actors behind protocols, hold a `ModelContainer`, and create a fresh `ModelContext` per call.
+  Existing read-only `ProgramService` fetches are `nonisolated async`. Run independent async work concurrently.
 - `@MainActor @Observable` view models own unstructured `Task {}` operations, business decisions, errors, and
   completion state. Methods express UI intents, such as `handleSaveButtonTap()`, and do not return tasks for tests.
   SwiftUI lifecycle `.task { await viewModel.handleAppear() }` remains appropriate.
@@ -54,7 +56,7 @@ The project currently uses Swift 6 language mode and an iOS 18.0 deployment targ
   root dependencies. Previews use `PreviewSupport` factories. Do not wrap `#Preview` blocks in `#if DEBUG`.
 - Prefer simple code and existing conventions over new abstractions. Do not reformat unchanged code. Follow the
   [Swift style guide](https://github.com/lazarevzubov/Ultimate-Swift-Code-Style-Guidelines) and surrounding examples.
-  Preserve the existing `// MARK:` organization and `.zero` style; the user wraps doc comments around 140 columns.
+  Preserve the existing `// MARK:` organization and `.zero` style.
 - Use American English doc comments on non-private production members, none on private members or tests.
   Explain only non-obvious reasons in ordinary comments; every empty closure needs a short explanation.
   Do not record tickets or code-review discussions in source comments.

@@ -107,11 +107,12 @@ final class ActiveWorkoutViewModel {
         presentedError = nil
     }
 
-    /// Checks whether an exercise will be included when the workout is saved.
-    /// - Parameter exercise: The exercise to check.
-    /// - Returns: `true` if at least one of its sets is marked complete.
-    func hasCompletedSets(in exercise: LoggedExercise) -> Bool {
-        exercise.loggedSets.contains { completedSetIDs.contains($0.id) }
+    /// Determines whether the Increase Next Time toggle is disabled.
+    /// - Parameter exercise: The exercise whose reminder the toggle controls.
+    /// - Returns: `true` if editing is disabled or the exercise has no completed sets.
+    func increaseNextTimeToggleDisabled(for exercise: LoggedExercise) -> Bool {
+        editingDisabled
+            || !hasCompletedSets(in: exercise)
     }
 
     /// Marks a set complete or undoes its completion without changing its weight or reps.
@@ -192,6 +193,10 @@ final class ActiveWorkoutViewModel {
         program.dayTemplates.isEmpty
             ? nil
             : program.dayTemplates.sorted { $0.position < $1.position }
+    }
+
+    private func hasCompletedSets(in exercise: LoggedExercise) -> Bool {
+        exercise.loggedSets.contains { completedSetIDs.contains($0.id) }
     }
 
     private func nextDayTemplate(

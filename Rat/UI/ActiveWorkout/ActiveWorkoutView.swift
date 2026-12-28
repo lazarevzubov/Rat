@@ -40,7 +40,7 @@ struct ActiveWorkoutView: View {
 
                         Toggle("Increase Next Time", isOn: $exercise.increaseNextTime)
                             .accessibilityLabel("Increase Next Time for \(name)")
-                            .disabled(!viewModel.hasCompletedSets(in: exercise))
+                            .disabled(viewModel.increaseNextTimeToggleDisabled(for: exercise))
                             .contentShape(Rectangle())
                             .simultaneousGesture(TapGesture().onEnded { focusedField = nil })
                             .onChange(of: exercise.increaseNextTime) { focusedField = nil }

@@ -549,6 +549,97 @@ struct ActiveWorkoutViewModelTests {
     }
 
     @Test
+    func makeSaveSnapshot_duplicateExerciseNames_matchesOnlyCheckedSetToItsTemplates() async {
+        let warmUp = SetTemplate(kind: .warmUp, targetReps: 8, position: 1, warmUpWeight: 25)
+        let benchPress = ExerciseTemplate(
+            name: "Bench Press",
+            position: 1,
+            max: 100,
+            setTemplates: [
+                warmUp,
+                SetTemplate(kind: .warmUp, targetReps: 10, position: 0, warmUpWeight: 20)
+            ]
+        )
+        let day = DayTemplate(
+            name: "Push",
+            position: 0,
+            exerciseTemplates: [
+                benchPress,
+                ExerciseTemplate(
+                    name: "Bench Press",
+                    position: 0,
+                    max: 80,
+                    setTemplates: [SetTemplate(kind: .warmUp, targetReps: 10, position: 0, warmUpWeight: 15)]
+                )
+            ]
+        )
+        let program = Program(name: "Push Pull Legs", dayTemplates: [day])
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
+        await viewModel.handleAppear()
+
+        viewModel.session?.loggedExercises[0].loggedSets[0].reps = 12
+        viewModel.session?.loggedExercises[1].loggedSets[0].weight = 22
+
+        if let set = viewModel.session?.loggedExercises[1].loggedSets[1] {
+            viewModel.handleCompletionButtonTap(for: set)
+        }
+
+        viewModel.session?.loggedExercises[1].loggedSets[1].reps = 7
+        viewModel.session?.loggedExercises[1].loggedSets[1].weight = 27.5
+
+        let snapshot = viewModel.makeSaveSnapshot()
+        let edit = snapshot?.setEdits.first
+
+        #expect(
+            (snapshot?.session.dayTemplateID == day.id)
+                && (snapshot?.setEdits.count == 1)
+                && (edit?.exerciseTemplateID == benchPress.id)
+                && (edit?.original.id == warmUp.id)
+                && (edit?.targetReps == 7)
+                && (edit?.warmUpWeight == 27.5),
+            "Sorting, duplicate exercise names and skipping earlier sets preserve the checked set's source and edits."
+        )
+    }
+
+    @Test
+    func makeSaveSnapshot_revertedEdits_keepsHistoryWithoutChangingDefaults() async {
+        let viewModel = await makeViewModelWithWarmUp()
+        if let set = viewModel.session?.loggedExercises.first?.loggedSets.first {
+            viewModel.handleCompletionButtonTap(for: set)
+        }
+        viewModel.session?.loggedExercises[0].loggedSets[0].weight = 22.5
+
+        let edited = viewModel.makeSaveSnapshot()
+
+        viewModel.session?.loggedExercises[0].loggedSets[0].weight = 20
+        let reverted = viewModel.makeSaveSnapshot()
+
+        #expect(
+            (edited?.setEdits.first?.warmUpWeight == 22.5)
+                && (reverted?.setEdits.isEmpty == true)
+                && (reverted?.session.loggedExercises.first?.loggedSets.first?.weight == 20),
+            "Reverting an edit removes the proposed change and keeps the completed set in the new snapshot."
+        )
+    }
+
+    @Test
+    func makeSaveSnapshot_unmatchedSetAtSamePosition_keepsHistoryWithoutChangingDefaults() async {
+        let viewModel = await makeViewModelWithWarmUp()
+
+        let replacement = LoggedSet(kind: .warmUp, weight: 30, reps: 6, position: 0)
+        viewModel.session?.loggedExercises[0].loggedSets[0] = replacement
+        viewModel.handleCompletionButtonTap(for: replacement)
+
+        let snapshot = viewModel.makeSaveSnapshot()
+        #expect(
+            (snapshot?.session.loggedExercises.first?.loggedSets.first?.id == replacement.id)
+                && (snapshot?.setEdits.isEmpty == true),
+            "A set with a new ID belongs in history but has no link to the template at the same position."
+        )
+    }
+
+    @Test
     func handleSaveButtonTap_lastSetUnchecked_doesNotStartSaving() async {
         let viewModel = ActiveWorkoutViewModel(
             program: makePushPullLegsProgram(), workoutSessionService: WorkoutSessionStubService()
@@ -893,6 +984,18 @@ struct ActiveWorkoutViewModelTests {
                 DayTemplate(name: "Legs", position: 2)
             ]
         )
+    }
+
+    private func makeViewModelWithWarmUp() async -> ActiveWorkoutViewModel {
+        let warmUp = SetTemplate(kind: .warmUp, targetReps: 10, position: 0, warmUpWeight: 20)
+        let exercise = ExerciseTemplate(name: "Bench Press", position: 0, max: 100, setTemplates: [warmUp])
+        let day = DayTemplate(name: "Push", position: 0, exerciseTemplates: [exercise])
+        let program = Program(name: "Push Pull Legs", dayTemplates: [day])
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
+        await viewModel.handleAppear()
+
+        return viewModel
     }
 
     private func makeViewModel(program: Program, previousDay: DayTemplate) async -> ActiveWorkoutViewModel {

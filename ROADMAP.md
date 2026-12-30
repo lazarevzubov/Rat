@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 27, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 29, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -24,7 +24,8 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
   clears those flags and preserves programs and history.
 - The active workout groups sets by exercise. Each set has a completion button with an accessible exercise name, set
   number, kind, and state. Checked sets stay editable. Save requires at least one checked set and records only those
-  sets, preserving their original positions. Workout edits affect only the session.
+  sets, preserving their original positions. Logged set IDs link to their original templates in memory. The Save
+  snapshot includes proposed changes to target reps and warm-up weights, but only the session is persisted.
 - “Increase Next Time” is enabled once the exercise has a checked set. Unchecking its last set disables the switch but
   keeps the draft choice. Save omits exercises with no checked sets. Skipping every occurrence of a name preserves its
   previous reminder.
@@ -66,13 +67,13 @@ Re-estimate uncertain items after a scoped plan. Grouped entries can require sev
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
 **Q6–Q17 give the proposed order of work.** Product task and review IDs stay stable. K2–K5 identify additional backlog
-items below. Remaining implementation plans and pending product decisions need approval.
+items below. The Q6 plan is approved. Later plans and pending product decisions need approval.
 
 ### High impact, more complex or dependency-bound work
 
 | Rank | Work | Effort | Why here / dependency |
 | --- | --- | --- | --- |
-| Q6 | Product task 5 — Update program defaults from workouts | Large | Resolve working max, autosave, and discard. |
+| Q6 | Product task 5 — Update program defaults from workouts | Large | Keep autosave and discard safe. |
 
 ### Lower current user impact, easier improvements
 
@@ -121,13 +122,23 @@ Execution order comes from Q6–Q17 above. Resolve each plan's outstanding decis
 
 ### 5. Workout edits updating program defaults
 
-Requested behavior: editing workout weights/reps should update the program so the next workout reflects those edits. Its
-proposed position is Q6; confirm the detailed behavior before implementation.
+The approved Q6 plan applies only changed values from checked sets when Save succeeds. Reps and warm-up weights update
+their own templates. Preserve exact logged weights, independent reminders, and the original percentages. Discard and
+failed saves must leave program defaults unchanged. No schema change is planned.
 
-The proposed approach maps session sets back to templates in memory, preserving the separation of stored history
-from templates, and reuses debounced program saving. Reps and warm-up weight can update their template values;
-editing a working-set weight requires deriving a new working max, which changes other percentages' next-session
-weights too. Confirm that behavior and how program writes interact with cancel/discard before approving a plan.
+**Open decision for working weights.** The recommendation is to infer the exercise's working max from consistent edits
+and keep its existing max when edits conflict. For example, 84 kg at 80% implies a 105 kg max, so the next 60% set
+would suggest 63 kg. Alternatives include choosing the source set, using only 100% sets, or keeping working weight edits
+in history only.
+
+Each remaining change includes focused tests and a Release device build.
+
+1. Handle working weights under the chosen rule. Account for suggestions rounded to 0.5 kg and missing or zero
+   percentages. An untouched suggestion must never change the max.
+1. Save history and defaults in one SwiftData transaction through the per-program save queue. Preserve newer editor
+   changes and deletion safeguards. Keep unnamed programs in memory until named. Verify on-disk failure and retry.
+1. Connect the editor and workout screen. Explain changes to future weights in accessible English. Verify Save, retry,
+   discard, and reopening, including immediate restart. No localization infrastructure or telemetry is planned.
 
 ## Parallel device retest: ignored navigation taps
 

@@ -61,6 +61,8 @@ final class ActiveWorkoutViewModel {
     private let weightSuggestionModel = WeightSuggestionModel()
     private let workoutSessionService: WorkoutSessionService
     private var didDiscard = false
+    @ObservationIgnored
+    private var templatesByLoggedSetID = [LoggedSet.ID : (exerciseID: ExerciseTemplate.ID, set: SetTemplate)]()
 
     // MARK: - Initialization
 
@@ -156,11 +158,12 @@ final class ActiveWorkoutViewModel {
         didDiscard = true
     }
 
-    /// Saves a snapshot of the completed sets, leaving the full workout available if the save fails.
-    func handleSaveButtonTap() {
+    /// Captures the completed sets and their proposed template edits together.
+    /// - Returns: The snapshot, or `nil` if the workout can't be saved.
+    func makeSaveSnapshot() -> (session: WorkoutSession, setEdits: [SetTemplateEdit])? {
         guard var session,
               !saveButtonDisabled else {
-            return
+            return nil
         }
 
         session.loggedExercises = session.loggedExercises.compactMap { exercise in
@@ -172,6 +175,17 @@ final class ActiveWorkoutViewModel {
                 : exercise
         }
 
+        let setEdits = session.loggedExercises.flatMap { $0.loggedSets.compactMap(makeSetTemplateEdit) }
+
+        return (session, setEdits)
+    }
+
+    /// Saves a snapshot of the completed sets, leaving the full workout available if the save fails.
+    func handleSaveButtonTap() {
+        guard let snapshot = makeSaveSnapshot() else {
+            return
+        }
+
         saving = true
         presentedError = nil
         showingDiscardConfirmation = false
@@ -179,7 +193,7 @@ final class ActiveWorkoutViewModel {
         Task {
             defer { saving = false }
             do {
-                try await workoutSessionService.save(session)
+                try await workoutSessionService.save(snapshot.session)
                 didSave = true
             } catch {
                 presentedError = error
@@ -243,17 +257,26 @@ final class ActiveWorkoutViewModel {
             loggedSets: exerciseTemplate
                 .setTemplates
                 .sorted { $0.position < $1.position }
-                .map { makeLoggedSet(setTemplate: $0, exerciseMax: exerciseTemplate.max) }
+                .map { makeLoggedSet(setTemplate: $0, exerciseTemplate: exerciseTemplate) }
         )
     }
 
-    private func makeLoggedSet(setTemplate: SetTemplate, exerciseMax: Double) -> LoggedSet {
-        let weight = weightSuggestionModel.suggestedWeight(for: setTemplate, exerciseMax: exerciseMax)
-            ?? setTemplate.warmUpWeight
-            ?? 0
-        return LoggedSet(
+    private func makeLoggedSet(setTemplate: SetTemplate, exerciseTemplate: ExerciseTemplate) -> LoggedSet {
+        let weight = weightSuggestionModel.suggestedWeight(for: setTemplate, exerciseMax: exerciseTemplate.max)
+            ?? setTemplate.warmUpWeight ?? 0
+        let loggedSet = LoggedSet(
             kind: setTemplate.kind, weight: weight, reps: setTemplate.targetReps, position: setTemplate.position
         )
+        templatesByLoggedSetID[loggedSet.id] = (exerciseTemplate.id, setTemplate)
+
+        return loggedSet
+    }
+
+    private func makeSetTemplateEdit(for loggedSet: LoggedSet) -> SetTemplateEdit? {
+        guard let templates = templatesByLoggedSetID[loggedSet.id] else {
+            return nil
+        }
+        return SetTemplateEdit(loggedSet: loggedSet, exerciseTemplateID: templates.exerciseID, original: templates.set)
     }
 
 }

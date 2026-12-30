@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 29, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated December 30, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -25,7 +25,7 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 - The active workout groups sets by exercise. Each set has a completion button with an accessible exercise name, set
   number, kind, and state. Checked sets stay editable. Save requires at least one checked set and records only those
   sets, preserving their original positions. Logged set IDs link to their original templates in memory. The Save
-  snapshot includes proposed changes to target reps and warm-up weights, but only the session is persisted.
+  snapshot includes proposed changes to target reps, warm-up weights, and working maxes. Only the session is persisted.
 - “Increase Next Time” is enabled once the exercise has a checked set. Unchecking its last set disables the switch but
   keeps the draft choice. Save omits exercises with no checked sets. Skipping every occurrence of a name preserves its
   previous reminder.
@@ -126,15 +126,12 @@ The approved Q6 plan applies only changed values from checked sets when Save suc
 their own templates. Preserve exact logged weights, independent reminders, and the original percentages. Discard and
 failed saves must leave program defaults unchanged. No schema change is planned.
 
-**Open decision for working weights.** The recommendation is to infer the exercise's working max from consistent edits
-and keep its existing max when edits conflict. For example, 84 kg at 80% implies a 105 kg max, so the next 60% set
-would suggest 63 kg. Alternatives include choosing the source set, using only 100% sets, or keeping working weight edits
-in history only.
+Only changed working weights with positive percentages contribute to an exercise's proposed working max. For example, 84
+kg at 80% implies a 105 kg max, so the next 60% set would suggest 63 kg. Multiple edits must agree after rounding
+suggestions to 0.5 kg. If no max fits them all, keep the existing max and explain the conflict. Reps still update.
 
 Each remaining change includes focused tests and a Release device build.
 
-1. Handle working weights under the chosen rule. Account for suggestions rounded to 0.5 kg and missing or zero
-   percentages. An untouched suggestion must never change the max.
 1. Save history and defaults in one SwiftData transaction through the per-program save queue. Preserve newer editor
    changes and deletion safeguards. Keep unnamed programs in memory until named. Verify on-disk failure and retry.
 1. Connect the editor and workout screen. Explain changes to future weights in accessible English. Verify Save, retry,
@@ -206,9 +203,6 @@ Group these small domain cleanups:
 - Move [SetKind.swift](Rat/Service/Models/SetKind.swift) into `BusinessLogic/Domain`, because it is a plain domain
   concept used by templates, logged sets, and views. Retain its type name, cases, raw values, and Codable
   conformance; no second enum or mapping layer is needed.
-- Complete [WeightSuggestionModel.swift](Rat/BusinessLogic/WeightSuggestionModel.swift)'s return documentation:
-  it returns `nil` for a missing working percentage as well as for a nonworking set. That behavior is already
-  covered by the weight-suggestion tests.
 
 Verify the existing set-kind transitions and weight suggestions with their scoped tests and a Release build.
 This grouping concerns API enforcement, ownership, and documentation; it does not propose a stored-model change.

@@ -640,6 +640,62 @@ struct ActiveWorkoutViewModelTests {
     }
 
     @Test
+    func makeSaveSnapshot_sameNameOnTwoExercises_proposesIndependentWorkingMaxes() async {
+        let first = makeBenchPressWithWorkingSets()
+        let second = ExerciseTemplate(
+            name: first.name,
+            position: 1,
+            max: 60,
+            setTemplates: [SetTemplate(kind: .working, targetReps: 5, position: 0, percentOfMax: 100)]
+        )
+
+        let viewModel = await makeCompletedWorkout(
+            exercises: [
+                first,
+                second
+            ]
+        )
+
+        viewModel.session?.loggedExercises[0].loggedSets[0].weight = 84
+        viewModel.session?.loggedExercises[1].loggedSets[0].weight = 65.25
+
+        let snapshot = viewModel.makeSaveSnapshot()
+        let edits = snapshot?.workingMaxEdits
+        let weights = snapshot?.session.loggedExercises.flatMap { $0.loggedSets.map(\.weight) }
+
+        #expect(
+            (edits?.first { $0.original.id == first.id }?.proposedMax == 105)
+                && (edits?.first { $0.original.id == second.id }?.proposedMax == 65.25)
+                && (weights == [84, 60, 65.25]),
+            "Each exercise uses its own edited weights. The untouched 60% set and exact logged weights stay in history."
+        )
+    }
+
+    @Test
+    func makeSaveSnapshot_conflictingWeights_preservesRepsAndResolvesConflictOnUncheck() async {
+        let viewModel = await makeCompletedWorkout(exercises: [makeBenchPressWithWorkingSets()])
+
+        viewModel.session?.loggedExercises[0].loggedSets[0].weight = 84
+        viewModel.session?.loggedExercises[0].loggedSets[0].reps = 6
+        viewModel.session?.loggedExercises[0].loggedSets[1].weight = 54
+
+        let conflict = viewModel.makeSaveSnapshot()
+
+        if let last = viewModel.session?.loggedExercises.first?.loggedSets.last {
+            viewModel.handleCompletionButtonTap(for: last)
+        }
+        let resolved = viewModel.makeSaveSnapshot()
+
+        #expect(
+            (conflict?.workingMaxEdits.count == 1)
+                && (conflict?.workingMaxEdits.first?.proposedMax == nil)
+                && (conflict?.setEdits.first?.targetReps == 6)
+                && (resolved?.workingMaxEdits.first?.proposedMax == 105),
+            "Conflicting weights preserve the rep edit. Unchecking the second set leaves only the 80% edit."
+        )
+    }
+
+    @Test
     func handleSaveButtonTap_lastSetUnchecked_doesNotStartSaving() async {
         let viewModel = ActiveWorkoutViewModel(
             program: makePushPullLegsProgram(), workoutSessionService: WorkoutSessionStubService()
@@ -973,6 +1029,32 @@ struct ActiveWorkoutViewModelTests {
             LoggedExercise(exerciseName: "Bench Press", position: 0, loggedSets: [set])
         )
         viewModel.handleCompletionButtonTap(for: set)
+    }
+
+    private func makeBenchPressWithWorkingSets() -> ExerciseTemplate {
+        ExerciseTemplate(
+            name: "Bench Press",
+            position: 0,
+            max: 100,
+            setTemplates: [
+                SetTemplate(kind: .working, targetReps: 5, position: 0, percentOfMax: 80),
+                SetTemplate(kind: .working, targetReps: 8, position: 1, percentOfMax: 60)
+            ]
+        )
+    }
+
+    private func makeCompletedWorkout(exercises: [ExerciseTemplate]) async -> ActiveWorkoutViewModel {
+        let day = DayTemplate(name: "Push", position: 0, exerciseTemplates: exercises)
+        let program = Program(name: "Upper", dayTemplates: [day])
+
+        let viewModel = ActiveWorkoutViewModel(program: program, workoutSessionService: WorkoutSessionStubService())
+        await viewModel.handleAppear()
+
+        for set in viewModel.session?.loggedExercises.flatMap(\.loggedSets) ?? [] {
+            viewModel.handleCompletionButtonTap(for: set)
+        }
+
+        return viewModel
     }
 
     private func makePushPullLegsProgram() -> Program {

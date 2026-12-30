@@ -160,7 +160,7 @@ final class ActiveWorkoutViewModel {
 
     /// Captures the completed sets and their proposed template edits together.
     /// - Returns: The snapshot, or `nil` if the workout can't be saved.
-    func makeSaveSnapshot() -> (session: WorkoutSession, setEdits: [SetTemplateEdit])? {
+    func makeSaveSnapshot() -> WorkoutSaveSnapshot? {
         guard var session,
               !saveButtonDisabled else {
             return nil
@@ -177,7 +177,9 @@ final class ActiveWorkoutViewModel {
 
         let setEdits = session.loggedExercises.flatMap { $0.loggedSets.compactMap(makeSetTemplateEdit) }
 
-        return (session, setEdits)
+        return WorkoutSaveSnapshot(
+            session: session, setEdits: setEdits, workingMaxEdits: makeWorkingMaxEdits(for: session)
+        )
     }
 
     /// Saves a snapshot of the completed sets, leaving the full workout available if the save fails.
@@ -277,6 +279,28 @@ final class ActiveWorkoutViewModel {
             return nil
         }
         return SetTemplateEdit(loggedSet: loggedSet, exerciseTemplateID: templates.exerciseID, original: templates.set)
+    }
+
+    private func makeWorkingMaxEdits(for session: WorkoutSession) -> [WorkingMaxEdit] {
+        guard let day = program.dayTemplates.first(where: { $0.id == session.dayTemplateID }) else {
+            return []
+        }
+
+        var weightsByExerciseID = [ExerciseTemplate.ID : [SetTemplate.ID : Double]]()
+        for exercise in session.loggedExercises {
+            for set in exercise.loggedSets where set.kind == .working {
+                if let source = templatesByLoggedSetID[set.id] {
+                    weightsByExerciseID[source.exerciseID, default: [:]][source.set.id] = set.weight
+                }
+            }
+        }
+
+        return day.exerciseTemplates.compactMap {
+            guard let weights = weightsByExerciseID[$0.id] else {
+                return nil
+            }
+            return weightSuggestionModel.workingMaxEdit(for: $0, weightsBySetID: weights)
+        }
     }
 
 }

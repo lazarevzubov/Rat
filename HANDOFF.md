@@ -1,6 +1,6 @@
 # Rat — Current handoff
 
-Updated December 29, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
+Updated December 30, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
 single ordered backlog.
 
 ## Current checkpoint
@@ -10,9 +10,9 @@ single ordered backlog.
 - Numeric fields expose native editable accessibility elements with labels and values, including the suggested weight
   for percentages. Preserve the verified VoiceOver and keyboard behavior when changing these fields.
 - `ROADMAP.md` ranks the remaining work at Q6–Q17. New implementation plans and pending product decisions need approval.
-- Only checked sets enter workout history. Skipped exercises keep their previous reminders. The Save snapshot pairs
-  completed sets with proposed rep and warm-up weight edits. Save still writes only the session, and the program editor
-  saves changes independently.
+- Only checked sets enter workout history. Skipped exercises keep their previous reminders. The Save snapshot includes
+  proposed changes to reps, warm-up weights, and working maxes. Conflicting weights leave the max unchanged. Save still
+  writes only the session, and the program editor saves changes independently.
 - New workout sessions retain the day template's UUID. Deleted days use the recorded position modulo the current day
   count, and older sessions without a UUID use position-based cycling.
 - Program edits autosave after 500 ms. Editors created by the same program list share the latest in-memory snapshot;
@@ -25,8 +25,8 @@ single ordered backlog.
 The active PR unit-test ruleset on `main` requires pull requests to pass the up-to-date `Unit tests` check from GitHub
 Actions. It has no bypass actors and requires no review approvals.
 
-Continue the approved [Q6 plan](ROADMAP.md#5-workout-edits-updating-program-defaults). The next change covers working
-weights. The working-max choice is still open. Keep the link between logged sets and templates in memory only.
+Continue the approved [Q6 plan](ROADMAP.md#5-workout-edits-updating-program-defaults). Save the workout and its program
+changes together through the per-program save queue. Keep the link between logged sets and templates in memory only.
 
 D1, the ignored-navigation-tap device retest, can accompany relevant UI verification without blocking unrelated
 work. A confirmed navigation failure needs its own scope and impact/effort assessment.

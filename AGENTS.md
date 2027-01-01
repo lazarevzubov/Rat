@@ -68,7 +68,11 @@ scripts outside `Rat/`, `RatTests/`, and `RatUITests/` so they are not included 
 
 - Run only tests covering the changed behavior with `-only-testing:`. Never run the full suite unasked, including
   before a merge. Documentation and formatting changes need no tests.
-- Unit tests use Swift Testing, one assertion per test with a message, named `method_condition_expectation`.
+- In all new tests, a Boolean expression that checks multiple independent outcomes counts as multiple assertions, even
+  inside a single assertion call or helper. Assert each outcome separately.
+- Unit tests use Swift Testing and follow the `method_condition_expectation` naming convention. Each unit test must
+  check one observable outcome with exactly one assertion and a specific failure message. Split independent outcomes
+  into separate unit tests.
   Stubs live in `RatTests/Mocks/`; asynchronous VM tests wait for a positive observable effect with
   `RatTests/WaitFor.swift`, without fixed sleeps or test-only production infrastructure.
 - UI tests use XCTest and one file/class per screen in `RatUITests/Tests/`, named `test<Scenario>_<expectation>`.

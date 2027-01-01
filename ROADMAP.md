@@ -1,6 +1,6 @@
 # Rat — Design and remaining work
 
-Updated December 30, 2026. This is the maintained backlog of current behavior, ordered remaining work, and pending
+Updated January 1, 2027. This is the maintained backlog of current behavior, ordered remaining work, and pending
 decisions. Recommendations and unresolved decisions are labeled explicitly.
 
 ## Current product and model
@@ -69,7 +69,7 @@ cross-feature behavior or a substantial design/harness requirement. These are es
 Re-estimate uncertain items after a scoped plan. Grouped entries can require several branches; each implementation
 task still follows the change-size limits and verification rules in `AGENTS.md`.
 
-**Q6–Q17 give the proposed order of work.** Product task and review IDs stay stable. K2–K5 identify additional backlog
+**Q6–Q18 give the proposed order of work.** Product task and review IDs stay stable. K2–K6 identify additional backlog
 items below. The Q6 plan is approved. Later plans and pending product decisions need approval.
 
 ### High impact, more complex or dependency-bound work
@@ -97,7 +97,8 @@ items below. The Q6 plan is approved. Later plans and pending product decisions 
 | --- | --- | --- | --- |
 | Q15 | K4 — Program cloning | Medium, scope pending | Define the copy flow and assign new IDs throughout the copy. |
 | Q16 | K5 — Dismiss keyboard on headers and titles | Medium, uncertain | Check SwiftUI gestures on a device. |
-| Q17 | Post-v1 statistics, charts, workout dates and frequency | Large, deferred | Design still needs approval. |
+| Q17 | K6 — Refactor unit tests and improve testability | Large | Review setup, responsibilities, and assertions. |
+| Q18 | Post-v1 statistics, charts, workout dates and frequency | Large, deferred | Design still needs approval. |
 
 ### Verification preparation and dependencies
 
@@ -121,7 +122,7 @@ in-memory store. If migration fails, preserve the store and revise the strategy 
 
 ## Product task details (stable IDs)
 
-Execution order comes from Q6–Q17 above. Resolve each plan's outstanding decisions before implementation.
+Execution order comes from Q6–Q18 above. Resolve each plan's outstanding decisions before implementation.
 
 ### 5. Workout edits updating program defaults
 
@@ -265,7 +266,7 @@ establish on-device behavior or migration safety. Schema changes require on-disk
 
 ## Other backlog details and known limits
 
-K2–K5 identify the additional proposals in the queue. Their implementation plans remain unapproved.
+K2–K6 identify the additional proposals in the queue. Their implementation plans remain unapproved.
 
 - **K2 — Toolbar affordances:** remove misleading Edit-button accessibility labels and hide Start Workout for a
   program with no days. Verify the changed labels and empty/nonempty states in affected UI tests.
@@ -277,6 +278,23 @@ K2–K5 identify the additional proposals in the queue. Their implementation pla
   constraints. Real-device and older-runtime behavior remain unverified. Estimate again after a supported SwiftUI
   approach and reproduction are established.
 
+### K6. Refactor unit tests and improve testability
+
+Review `RatTests` for tests that require extensive setup to exercise a single behavior. For example, the checked-set
+save test in [ActiveWorkoutViewModelTests.swift](RatTests/Tests/ActiveWorkoutViewModelTests.swift) starts with three
+empty days, builds two exercises, edits a checked set, and waits for a save. Its single `#expect` checks eight outcomes.
+
+Trace the setup to its cause. Can the test exercise the rule directly where it lives? Does one production type own too
+many responsibilities? Compare moving tests, redistributing responsibilities among existing types, and introducing a
+new layer only if it would isolate a distinct responsibility. Keep genuine integration coverage, including on-disk
+failure and retry, separate from unit tests.
+
+Each unit test should need only the setup relevant to its behavior and assert one independently observable outcome.
+Split independent checks into separately named tests with specific failure messages. A compound Boolean inside one
+`#expect` still counts as multiple assertions, even when hidden in a helper such as `storedValuesMatch` in
+[WorkoutSessionPersistenceServiceTests.swift](RatTests/Tests/WorkoutSessionPersistenceServiceTests.swift).
+Preserve coverage of every outcome and verify each change with the affected tests.
+
 ## Post-v1
 
-Statistics, progression charts, and workout dates/frequency remain deferred at Q17. No implementation plan is approved.
+Statistics, progression charts, and workout dates/frequency remain deferred at Q18. No implementation plan is approved.

@@ -416,6 +416,143 @@ struct WorkoutSessionPersistenceServiceTests {
         )
     }
 
+    @Test
+    func save_workoutAndProgramOnDisk_commitsBothReplacementsTogether() async throws {
+        let container = try makeContainer(storeURL: makeStoreURL())
+        let service = WorkoutSessionPersistenceService(modelContainer: container)
+
+        let session = makeSession()
+        let program = makeProgram(for: session)
+
+        try await service.save(session, updating: program)
+
+        let commits = Mutex([Set<UUID>]())
+        let observer = NotificationCenter.default.addObserver(forName: ModelContext.willSave, object: nil, queue: nil) {
+            guard let context = $0.object as? ModelContext,
+                  context.container === container else {
+                return
+            }
+
+            let rootIDs = context.insertedModelsArray.compactMap {
+                ($0 as? WorkoutSessionEntity)?.id ?? ($0 as? ProgramEntity)?.id
+            }
+            commits.withLock { $0.append(Set(rootIDs)) }
+        }
+
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        try await service.save(session, updating: program)
+
+        let expectedIDs = Set(
+            [
+                session.id,
+                program.id
+            ]
+        )
+        #expect(
+            commits.withLock { $0 } == [expectedIDs],
+            "One context must submit both replacements in a single on-disk save."
+        )
+    }
+
+    @Test
+    func save_rejectedCombinedSaveOnDisk_preservesHistoryAndDefaultsUntilRetry() async throws {
+        let storeURL = try makeStoreURL()
+        let service = WorkoutSessionPersistenceService(modelContainer: try makeContainer(storeURL: storeURL))
+
+        let session = makeSession()
+        let program = makeProgram(for: session)
+
+        try await service.save(session, updating: program)
+
+        var replacement = session
+        replacement.loggedExercises[0].loggedSets[0].weight = 25.5
+        replacement.loggedExercises[0].loggedSets[1].weight = 84.0
+        replacement.loggedExercises[0].loggedSets[1].reps = 6
+
+        var updated = program
+        updated.dayTemplates[0].exerciseTemplates[0].max = 105.0
+        updated.dayTemplates[0].exerciseTemplates[0].setTemplates[0].warmUpWeight = 25.5
+        updated.dayTemplates[0].exerciseTemplates[0].setTemplates[1].targetReps = 6
+
+        let readOnlyService = WorkoutSessionPersistenceService(
+            modelContainer: try makeContainer(storeURL: storeURL, allowsSave: false)
+        )
+
+        var rejected = false
+        do {
+            try await readOnlyService.save(replacement, updating: updated)
+        } catch {
+            rejected = true
+        }
+
+        let preserved = try await storedValuesMatch(session: session, program: program, at: storeURL)
+
+        let retryService = WorkoutSessionPersistenceService(modelContainer: try makeContainer(storeURL: storeURL))
+        try await retryService.save(replacement, updating: updated)
+
+        let retried = try await storedValuesMatch(session: replacement, program: updated, at: storeURL)
+        #expect(
+            rejected
+                && preserved
+                && retried,
+            "Reopening shows the original workout and program after failure, then one updated copy of each after retry."
+        )
+    }
+
+    @Test
+    func save_historyOnlyOnDisk_preservesStoredDefaults() async throws {
+        let storeURL = try makeStoreURL()
+        let service = WorkoutSessionPersistenceService(modelContainer: try makeContainer(storeURL: storeURL))
+
+        var session = makeSession()
+        let program = makeProgram(for: session)
+
+        try await service.save(session, updating: program)
+
+        session.loggedExercises[0].loggedSets[0].weight = 25.5
+        session.loggedExercises[0].loggedSets[1].reps = 6
+
+        try await service.save(session)
+        let matches = try await storedValuesMatch(session: session, program: program, at: storeURL)
+
+        #expect(matches, "Saving history alone keeps the program's original weight and rep targets on disk.")
+    }
+
+    @Test(
+        arguments: [
+            false,
+            true
+        ]
+    )
+    func save_invalidProgram_writesNeitherRecord(mismatchedID: Bool) async throws {
+        let container = try makeContainer()
+        let service = WorkoutSessionPersistenceService(modelContainer: container)
+
+        let session = makeSession()
+        let program = mismatchedID
+            ? Program(name: "Other")
+            : Program(name: "   ", id: session.programID)
+
+        var rejected = false
+        do {
+            try await service.save(session, updating: program)
+        } catch {
+            rejected = true
+        }
+
+        let context = ModelContext(container)
+        let programs = try context.fetchCount(FetchDescriptor<ProgramEntity>())
+        let sessions = try context.fetchCount(FetchDescriptor<WorkoutSessionEntity>())
+
+        #expect(
+            rejected
+                && (programs == .zero)
+                && (sessions == .zero),
+            "Supplying an unnamed or unrelated program rejects the whole save."
+        )
+    }
+
     // MARK: Private methods
 
     private func makeSession(programID: UUID = UUID(), date: Date = Date(), id: UUID = UUID()) -> WorkoutSession {
@@ -443,6 +580,55 @@ struct WorkoutSessionPersistenceServiceTests {
             ],
             id: id
         )
+    }
+
+    private func makeProgram(for session: WorkoutSession) -> Program {
+        let exercise = ExerciseTemplate(
+            name: "Bench Press",
+            position: 0,
+            max: 100.0,
+            setTemplates: [
+                SetTemplate(kind: .warmUp, targetReps: 10, position: 0, warmUpWeight: 20.5),
+                SetTemplate(kind: .working, targetReps: 5, position: 1, percentOfMax: 80)
+            ]
+        )
+        let day = DayTemplate(
+            name: session.dayName,
+            position: session.dayPosition,
+            exerciseTemplates: [exercise],
+            id: session.dayTemplateID ?? UUID()
+        )
+
+        return Program(name: "Strength", dayTemplates: [day], id: session.programID)
+    }
+
+    private func storedValuesMatch(session: WorkoutSession, program: Program, at url: URL) async throws -> Bool {
+        let container = try makeContainer(storeURL: url)
+
+        let programService = ProgramPersistenceService(modelContainer: container)
+        let workoutService = WorkoutSessionPersistenceService(modelContainer: container)
+
+        async let fetchedPrograms = programService.fetchPrograms()
+        async let fetchedSession = workoutService.fetchMostRecentSession(forProgramWithID: program.id)
+        let (programs, workout) = try await (fetchedPrograms, fetchedSession)
+
+        let day = programs.first?.dayTemplates.first
+        let exercise = day?.exerciseTemplates.first
+
+        let expected = program.dayTemplates[0].exerciseTemplates[0]
+
+        let loggedIDs = try persistedIdentifiers(in: ModelContext(container))
+
+        return (workout.map(makeSnapshot(session:)) == makeSnapshot(session: session))
+            && (loggedIDs == identifiers(session: session))
+            && (programs.map(\.id) == [program.id])
+            && (day?.id == session.dayTemplateID)
+            && (exercise?.id == expected.id)
+            && (exercise?.max == expected.max)
+            && (exercise?.setTemplates.map(\.id) == expected.setTemplates.map(\.id))
+            && (exercise?.setTemplates.first?.warmUpWeight == expected.setTemplates.first?.warmUpWeight)
+            && (exercise?.setTemplates.last?.targetReps == expected.setTemplates.last?.targetReps)
+            && (exercise?.setTemplates.last?.percentOfMax == expected.setTemplates.last?.percentOfMax)
     }
 
     private func makeService() throws -> WorkoutSessionPersistenceService {

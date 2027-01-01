@@ -16,10 +16,27 @@ protocol WorkoutSessionService: Actor {
     /// - Returns: The most recently logged session, or `nil` if none has been logged yet.
     /// - Throws: An error if the fetch failed.
     func fetchMostRecentSession(forProgramWithID programID: UUID) throws -> WorkoutSession?
-    /// Persists a workout session, replacing any existing session with the same ID.
+    /// Saves the workout and any updated program together, replacing existing records with the same IDs.
+    /// - Parameters:
+    ///   - session: The completed workout.
+    ///   - program: The workout's named program with updated defaults, or `nil` to save history alone.
+    /// - Throws: An error if the program is unnamed, its ID differs from the session's program ID, or the save fails.
+    func save(_ session: WorkoutSession, updating program: Program?) throws
+
+}
+
+// MARK: -
+
+extension WorkoutSessionService {
+
+    // MARK: - Methods
+
+    /// Saves a workout without changing the program's defaults.
     /// - Parameter session: The session to persist.
     /// - Throws: An error if the change couldn't be persisted.
-    func save(_ session: WorkoutSession) throws
+    func save(_ session: WorkoutSession) throws {
+        try save(session, updating: nil)
+    }
 
 }
 
@@ -85,11 +102,18 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
         return try context.fetch(descriptor).first.map(makeDomain(entity:))
     }
 
-    func save(_ session: WorkoutSession) throws {
+    func save(_ session: WorkoutSession, updating program: Program?) throws {
+        let context = ModelContext(container)
+        if let program {
+            guard program.id == session.programID,
+                  !program.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw InvalidProgramError()
+            }
+            try context.replace(program)
+        }
+
         let id = session.id
         let descriptor = FetchDescriptor<WorkoutSessionEntity>(predicate: #Predicate { $0.id == id })
-
-        let context = ModelContext(container)
 
         for entity in try context.fetch(descriptor) {
             context.delete(entity)
@@ -167,6 +191,16 @@ actor WorkoutSessionPersistenceService: WorkoutSessionService {
             position: set.position,
             id: set.id
         )
+    }
+
+    // MARK: -
+
+    private struct InvalidProgramError: LocalizedError {
+
+        // MARK: - Properties
+
+        var errorDescription: String? { "A workout can only update its own named program." }
+
     }
 
 }

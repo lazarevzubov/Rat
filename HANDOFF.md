@@ -25,8 +25,9 @@ single ordered backlog.
 The active PR unit-test ruleset on `main` requires pull requests to pass the up-to-date `Unit tests` check from GitHub
 Actions. It has no bypass actors and requires no review approvals.
 
-Continue the approved [Q6 plan](ROADMAP.md#5-workout-edits-updating-program-defaults). Save the workout and its program
-changes together through the per-program save queue. Keep the link between logged sets and templates in memory only.
+Continue the approved [Q6 plan](ROADMAP.md#5-workout-edits-updating-program-defaults). Route workout saves through the
+per-program save queue. Use `WorkoutSessionService.save(_:updating:)` for the matching named program and pass `nil` for
+history alone. Publish program changes only after the save succeeds.
 
 D1, the ignored-navigation-tap device retest, can accompany relevant UI verification without blocking unrelated
 work. A confirmed navigation failure needs its own scope and impact/effort assessment.

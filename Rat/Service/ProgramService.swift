@@ -70,15 +70,9 @@ actor ProgramPersistenceService: ProgramService {
     }
 
     func save(_ program: Program) throws {
-        let id = program.id
-        let descriptor = FetchDescriptor<ProgramEntity>(predicate: #Predicate { $0.id == id })
-
         let context = ModelContext(container)
-        for entity in try context.fetch(descriptor) {
-            context.delete(entity)
-        }
-        context.insert(makeEntity(program: program))
 
+        try context.replace(program)
         try context.save()
     }
 
@@ -119,40 +113,6 @@ actor ProgramPersistenceService: ProgramService {
             warmUpWeight: entity.warmUpWeight,
             percentOfMax: entity.percentOfMax,
             id: entity.id
-        )
-    }
-
-    private func makeEntity(program: Program) -> ProgramEntity {
-        let entity = ProgramEntity(name: program.name, id: program.id)
-        entity.dayTemplates = program.dayTemplates.map(makeEntity(day:))
-
-        return entity
-    }
-
-    private func makeEntity(day: DayTemplate) -> DayTemplateEntity {
-        let entity = DayTemplateEntity(name: day.name, position: day.position, id: day.id)
-        entity.exerciseTemplates = day.exerciseTemplates.map(makeEntity(exercise:))
-
-        return entity
-    }
-
-    private func makeEntity(exercise: ExerciseTemplate) -> ExerciseTemplateEntity {
-        let entity = ExerciseTemplateEntity(
-            name: exercise.name, position: exercise.position, max: exercise.max, id: exercise.id
-        )
-        entity.setTemplates = exercise.setTemplates.map(makeEntity(set:))
-
-        return entity
-    }
-
-    private func makeEntity(set: SetTemplate) -> SetTemplateEntity {
-        SetTemplateEntity(
-            kind: set.kind,
-            targetReps: set.targetReps,
-            position: set.position,
-            warmUpWeight: set.warmUpWeight,
-            percentOfMax: set.percentOfMax,
-            id: set.id
         )
     }
 

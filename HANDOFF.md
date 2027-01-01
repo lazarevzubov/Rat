@@ -1,6 +1,6 @@
 # Rat — Current handoff
 
-Updated December 30, 2026. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
+Updated January 1, 2027. Read [AGENTS.md](AGENTS.md) for working agreements and [ROADMAP.md](ROADMAP.md) for the
 single ordered backlog.
 
 ## Current checkpoint
@@ -9,7 +9,7 @@ single ordered backlog.
   `git status` before relying on this snapshot.
 - Numeric fields expose native editable accessibility elements with labels and values, including the suggested weight
   for percentages. Preserve the verified VoiceOver and keyboard behavior when changing these fields.
-- `ROADMAP.md` ranks the remaining work at Q6–Q17. New implementation plans and pending product decisions need approval.
+- `ROADMAP.md` ranks the remaining work at Q6–Q18. New implementation plans and pending product decisions need approval.
 - Only checked sets enter workout history. Skipped exercises keep their previous reminders. The Save snapshot includes
   proposed changes to reps, warm-up weights, and working maxes. Conflicting weights leave the max unchanged. Save still
   writes only the session, and the program editor saves changes independently.

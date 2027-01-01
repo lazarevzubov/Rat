@@ -666,7 +666,11 @@ struct ActiveWorkoutViewModelTests {
         #expect(
             (edits?.first { $0.original.id == first.id }?.proposedMax == 105)
                 && (edits?.first { $0.original.id == second.id }?.proposedMax == 65.25)
-                && (weights == [84, 60, 65.25]),
+                && (weights == [
+                        84.0,
+                        60.0,
+                        65.25
+                    ]),
             "Each exercise uses its own edited weights. The untouched 60% set and exact logged weights stay in history."
         )
     }

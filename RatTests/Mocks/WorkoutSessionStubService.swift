@@ -6,6 +6,7 @@ actor WorkoutSessionStubService: WorkoutSessionService {
 
     // MARK: - Properties
 
+    private(set) var savedPrograms = [Program]()
     private(set) var savedSessions = [WorkoutSession]()
 
     // MARK: Private methods
@@ -46,7 +47,7 @@ actor WorkoutSessionStubService: WorkoutSessionService {
         return sessions.filter { $0.programID == programID }.max { $0.date < $1.date }
     }
 
-    func save(_ session: WorkoutSession) throws {
+    func save(_ session: WorkoutSession, updating program: Program?) throws {
         if let saveError {
             throw saveError
         }
@@ -55,6 +56,10 @@ actor WorkoutSessionStubService: WorkoutSessionService {
 
         sessions.append(session)
         savedSessions.append(session)
+
+        if let program {
+            savedPrograms.append(program)
+        }
     }
 
 }

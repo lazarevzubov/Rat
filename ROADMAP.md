@@ -25,7 +25,8 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 - The active workout groups sets by exercise. Each set has a completion button with an accessible exercise name, set
   number, kind, and state. Checked sets stay editable. Save requires at least one checked set and records only those
   sets, preserving their original positions. Logged set IDs link to their original templates in memory. The Save
-  snapshot includes proposed changes to target reps, warm-up weights, and working maxes. Only the session is persisted.
+  snapshot includes proposed changes to target reps, warm-up weights, and working maxes. The workout screen still saves
+  only the session.
 - “Increase Next Time” is enabled once the exercise has a checked set. Unchecking its last set disables the switch but
   keeps the draft choice. Save omits exercises with no checked sets. Skipping every occurrence of a name preserves its
   previous reminder.
@@ -33,6 +34,8 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
 - Save accepts one in-flight session snapshot, disables editing, and shows “Saving…”. Repeated saves through the shared
   persistence actor replace the same session ID atomically; failure preserves history and allows retry. Serialization
   relies on that shared actor; there is no database uniqueness constraint across service instances.
+- The workout service can persist a session and its named program in one SwiftData save. It rejects a mismatched program
+  ID or blank name before writing either record. Omitting the program leaves stored defaults unchanged.
 - Container creation failures propagate without deleting store files. Startup shows the error details and a retry
   action; it does not replace an unreadable store with a new empty one.
 - A seeded workout blocks swipe dismissal. Cancel clears keyboard focus and asks before discarding; keeping the workout
@@ -132,8 +135,9 @@ suggestions to 0.5 kg. If no max fits them all, keep the existing max and explai
 
 Each remaining change includes focused tests and a Release device build.
 
-1. Save history and defaults in one SwiftData transaction through the per-program save queue. Preserve newer editor
-   changes and deletion safeguards. Keep unnamed programs in memory until named. Verify on-disk failure and retry.
+1. Merge workout edits into the latest program through the per-program save queue. Use the combined save for named
+   programs, preserving newer edits and deletion safeguards. For unnamed drafts, save history alone and keep updated
+   defaults in memory. Publish changes to the editor and list only on success.
 1. Connect the editor and workout screen. Explain changes to future weights in accessible English. Verify Save, retry,
    discard, and reopening, including immediate restart. No localization infrastructure or telemetry is planned.
 

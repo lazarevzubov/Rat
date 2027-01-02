@@ -30,7 +30,7 @@ struct WeightSuggestionModel {
     func workingMaxEdit(
         for exercise: ExerciseTemplate, weightsBySetID: [SetTemplate.ID : Double]
     ) -> WorkingMaxEdit? {
-        let edits = exercise.setTemplates.compactMap { set -> (weight: Double, percent: Double)? in
+        let edits = exercise.setTemplates.compactMap { set -> WeightEdit? in
             guard let weight = weightsBySetID[set.id],
                   weight.isFinite,
                   weight >= .zero,
@@ -40,7 +40,7 @@ struct WeightSuggestionModel {
                   weight != suggestion else {
                 return nil
             }
-            return (weight, Double(percent))
+            return (set, weight, Double(percent))
         }
         guard !edits.isEmpty else {
             return nil
@@ -51,12 +51,12 @@ struct WeightSuggestionModel {
             return nil
         }
 
-        return WorkingMaxEdit(original: exercise, proposedMax: proposedMax)
+        return WorkingMaxEdit(original: exercise, proposedMax: proposedMax, sourceSets: edits.map(\.source))
     }
 
     // MARK: Private methods
 
-    private func inferredMax(from edits: [(weight: Double, percent: Double)]) -> Double? {
+    private func inferredMax(from edits: [WeightEdit]) -> Double? {
         var lowestEstimate = Double.infinity
         var highestEstimate = Double.zero
 
@@ -96,5 +96,9 @@ struct WeightSuggestionModel {
     private func roundedWeight(_ weight: Double) -> Double {
         (weight / weightIncrement).rounded() * weightIncrement
     }
+
+    // MARK: -
+
+    private typealias WeightEdit = (source: SetTemplate, weight: Double, percent: Double)
 
 }

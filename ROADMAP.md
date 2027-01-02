@@ -36,6 +36,9 @@ Swift Concurrency, and Swift Testing, with an iOS 18.0 deployment target and Swi
   relies on that shared actor; there is no database uniqueness constraint across service instances.
 - The workout service can persist a session and its named program in one SwiftData save. It rejects a mismatched program
   ID or blank name before writing either record. Omitting the program leaves stored defaults unchanged.
+- The editor can queue a workout with autosaves for the same program. Only successful saves update the shared draft and
+  list. Newer edits take precedence. Unnamed drafts keep updated defaults in memory, and deleted programs stay deleted.
+  In both cases the workout saves history alone.
 - Container creation failures propagate without deleting store files. Startup shows the error details and a retry
   action; it does not replace an unreadable store with a new empty one.
 - A seeded workout blocks swipe dismissal. Cancel clears keyboard focus and asks before discarding; keeping the workout
@@ -136,9 +139,6 @@ suggestions to 0.5 kg. If no max fits them all, keep the existing max and explai
 
 Each remaining change includes focused tests and a Release device build.
 
-1. Merge workout edits into the latest program through the per-program save queue. Use the combined save for named
-   programs, preserving newer edits and deletion safeguards. For unnamed drafts, save history alone and keep updated
-   defaults in memory. Publish changes to the editor and list only on success.
 1. Connect the editor and workout screen. Explain changes to future weights in accessible English. Verify Save, retry,
    discard, and reopening, including immediate restart. No localization infrastructure or telemetry is planned.
 

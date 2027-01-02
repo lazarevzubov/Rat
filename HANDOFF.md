@@ -12,7 +12,7 @@ single ordered backlog.
 - `ROADMAP.md` ranks the remaining work at Q6–Q18. New implementation plans and pending product decisions need approval.
 - Only checked sets enter workout history. Skipped exercises keep their previous reminders. The Save snapshot includes
   proposed changes to reps, warm-up weights, and working maxes. Conflicting weights leave the max unchanged. Save still
-  writes only the session, and the program editor saves changes independently.
+  writes only the session. The editor can queue the snapshot with autosaves and publish defaults after success.
 - New workout sessions retain the day template's UUID. Deleted days use the recorded position modulo the current day
   count, and older sessions without a UUID use position-based cycling.
 - Program edits autosave after 500 ms. Editors created by the same program list share the latest in-memory snapshot;
@@ -25,9 +25,9 @@ single ordered backlog.
 The active PR unit-test ruleset on `main` requires pull requests to pass the up-to-date `Unit tests` check from GitHub
 Actions. It has no bypass actors and requires no review approvals.
 
-Continue the approved [Q6 plan](ROADMAP.md#5-workout-edits-updating-program-defaults). Route workout saves through the
-per-program save queue. Use `WorkoutSessionService.save(_:updating:)` for the matching named program and pass `nil` for
-history alone. Publish program changes only after the save succeeds.
+The next [Q6 step](ROADMAP.md#5-workout-edits-updating-program-defaults) connects the workout screen to
+`ProgramEditorViewModel.saveWorkout(_:)`. Explain working max changes and conflicts accessibly, and verify immediate
+restart, retry, discard, and reopening.
 
 D1, the ignored-navigation-tap device retest, can accompany relevant UI verification without blocking unrelated
 work. A confirmed navigation failure needs its own scope and impact/effort assessment.

@@ -26,11 +26,13 @@ final class ProgramListViewModel {
     @ObservationIgnored
     private var deletedProgramIDs = Set<UUID>()
     @ObservationIgnored
-    private var latestProgramSnapshots = [UUID: Program]()
+    private var programDrafts = [UUID: ProgramDraft]()
     @ObservationIgnored
     private var programSaveTasks = [UUID: Task<Void, Error>]()
     @ObservationIgnored
     private var programsBeingDeleted = Set<UUID>()
+    @ObservationIgnored
+    private var workoutSaveRevision = 0
 
     // MARK: - Initialization
 
@@ -71,19 +73,19 @@ final class ProgramListViewModel {
 
                     deletedProgramIDs.insert(program.id)
                     programsBeingDeleted.remove(program.id)
-                    latestProgramSnapshots.removeValue(forKey: program.id)
+                    programDrafts.removeValue(forKey: program.id)
                     programSaveTasks.removeValue(forKey: program.id)
                     programs.removeAll { $0.id == program.id }
                 } catch {
                     programsBeingDeleted.remove(program.id)
 
-                    let latestProgram = latestProgramSnapshots[program.id] ?? program
-                    failedPrograms.append(latestProgram)
+                    let draft = draft(for: program)
+                    failedPrograms.append(draft.program)
 
                     deletionError = deletionError ?? error
 
                     do {
-                        try await persistProgram(latestProgram)
+                        try await persistProgram(draft)
                     } catch {
                         deletionError = deletionError ?? error
                     }
@@ -119,17 +121,16 @@ final class ProgramListViewModel {
     /// Creates a view model for editing the given program.
     /// - Parameter program: The program to edit, or a fresh `Program` to create a new one.
     func makeProgramEditorViewModel(program: Program) -> ProgramEditorViewModel {
-        let latestProgram = latestProgramSnapshots[program.id] ?? program
+        let draft = draft(for: program)
         return ProgramEditorViewModel(
-            program: latestProgram,
-            programService: programService,
+            draft: draft,
             exerciseNameSuggestions: exerciseNameSuggestions,
             workoutSessionService: workoutSessionService,
-            onProgramChanged: { [weak self] in
-                self?.cacheEditedProgram($0)
-            },
             onPersistProgram: { [weak self] in
-                try await self?.persistProgram($0)
+                guard let self else {
+                    throw CancellationError()
+                }
+                try await persistProgram(draft, workout: $0)
             },
             onSaveFailureAfterExit: { [weak self] in
                 self?.presentSaveError($0)
@@ -147,11 +148,17 @@ final class ProgramListViewModel {
             _ = try? await saveTask.value
         }
 
-        async let fetchedPrograms = programService.fetchPrograms()
         async let fetchedExerciseNames = programService.fetchExerciseNames()
 
         do {
-            let loadedPrograms = try await fetchedPrograms
+            var revision: Int
+            var loadedPrograms: [Program]
+
+            repeat {
+                revision = workoutSaveRevision
+                loadedPrograms = try await programService.fetchPrograms()
+            } while revision != workoutSaveRevision
+
             programs = loadedPrograms.filter {
                 !programsBeingDeleted.contains($0.id)
                     && !deletedProgramIDs.contains($0.id)
@@ -163,21 +170,19 @@ final class ProgramListViewModel {
         exerciseNameSuggestions = (try? await fetchedExerciseNames) ?? []
     }
 
-    private func cacheEditedProgram(_ program: Program) {
-        guard !programsBeingDeleted.contains(program.id),
-              !deletedProgramIDs.contains(program.id) else {
-            return
+    private func draft(for program: Program) -> ProgramDraft {
+        if let draft = programDrafts[program.id] {
+            return draft
         }
-        latestProgramSnapshots[program.id] = program
+
+        let draft = ProgramDraft(program: program)
+        programDrafts[program.id] = draft
+
+        return draft
     }
 
-    private func persistProgram(_ program: Program) async throws {
-        let programID = program.id
-        guard !programsBeingDeleted.contains(programID),
-              !deletedProgramIDs.contains(programID) else {
-            return
-        }
-
+    private func persistProgram(_ draft: ProgramDraft, workout: WorkoutSaveSnapshot? = nil) async throws {
+        let programID = draft.program.id
         let previousSaveTask = programSaveTasks[programID]
 
         let saveTask = Task { @MainActor in
@@ -187,17 +192,27 @@ final class ProgramListViewModel {
 
             guard !programsBeingDeleted.contains(programID),
                   !deletedProgramIDs.contains(programID) else {
+                if let workout {
+                    try await workoutSessionService.save(workout.session)
+                }
                 return
             }
 
-            let latestProgram = latestProgramSnapshots[programID] ?? program
-            guard !latestProgram.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            if let workout {
+                if let saved = try await draft.saveWorkout(workout, using: workoutSessionService),
+                   !programsBeingDeleted.contains(programID) {
+                    workoutSaveRevision += 1
+                    programs = (programs.filter { $0.id != programID } + [saved]).sorted { $0.name < $1.name }
+                }
                 return
             }
-
-            try await programService.save(latestProgram)
+            if !draft.program.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                try await programService.save(draft.program)
+            }
         }
-        programSaveTasks[programID] = saveTask
+        if !deletedProgramIDs.contains(programID) {
+            programSaveTasks[programID] = saveTask
+        }
 
         try await saveTask.value
     }
